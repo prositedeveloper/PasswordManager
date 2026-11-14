@@ -8,7 +8,6 @@
 #include <QPushButton>
 #include <QWidget>
 
-// Метка (например, название сервиса / статус)
 class LogLabel : public QLabel
 {
 public:
@@ -24,7 +23,6 @@ public:
     }
 };
 
-// Кнопка (например, "Показать пароль", "Удалить запись")
 class LogButton : public QPushButton
 {
 public:
@@ -40,7 +38,6 @@ public:
     }
 };
 
-// Поле ввода (логин, пароль, поиск)
 class LogLineEdit : public QLineEdit
 {
 public:
@@ -56,7 +53,6 @@ public:
     }
 };
 
-// Панель-группа записей (аналог "папки" с паролями)
 class LogPanel : public QFrame
 {
 public:
