@@ -49,9 +49,14 @@ void MainWindow::setupUi()
     connect(m_searchTimer.data(), &QTimer::timeout, this, [this]() {
         applySearch();
     });
-    connect(m_search.data(), &QLineEdit::textChanged, this, [this]() {
+    m_searchConnection = connect(m_search.data(), &QLineEdit::textChanged, this, [this]() {
         m_searchTimer->start();
     });
+
+    m_searchToggle = new LogButton("Приостановить поиск", this);
+    connect(m_searchToggle.data(), &QPushButton::clicked,
+            this, &MainWindow::toggleSearch);
+    m_rootLayout->addWidget(m_searchToggle.data());
 
     m_moveButton = new LogButton("Переместить запись: панель <-> окно", this);
     connect(m_moveButton.data(), &QPushButton::clicked,
@@ -109,6 +114,25 @@ void MainWindow::applySearch()
                   .arg(entryCount));
 }
 
+void MainWindow::toggleSearch()
+{
+    if (!m_searchPaused) {
+        QObject::disconnect(m_searchConnection);
+        m_searchPaused = true;
+        m_searchTimer->stop();
+        m_searchToggle->setText("Возобновить поиск");
+        setStatus("Поиск приостановлен. Текущий фильтр сохранён.");
+        return;
+    }
+
+    m_searchConnection = connect(m_search.data(), &QLineEdit::textChanged, this, [this]() {
+        m_searchTimer->start();
+    });
+    m_searchPaused = false;
+    m_searchToggle->setText("Приостановить поиск");
+    applySearch();
+}
+
 void MainWindow::moveEntryWidget()
 {
     if (m_movable.isNull()) {
@@ -144,7 +168,9 @@ void MainWindow::moveEntryWidget()
                   "Теперь она будет удалена вместе с панелью.");
     }
     m_movable->show();
-    m_searchTimer->start();
+    if (!m_searchPaused) {
+        m_searchTimer->start();
+    }
     qDebug() << "[SET_PARENT] Новый владелец записи:"
              << m_movable->parentWidget()->objectName();
 }

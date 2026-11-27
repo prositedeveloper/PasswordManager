@@ -1,6 +1,7 @@
 #ifndef MAINWINDOW_H
 #define MAINWINDOW_H
 
+#include <QMetaObject>
 #include <QPointer>
 #include <QList>
 #include <QTimer>
@@ -20,6 +21,7 @@ private slots:
     void moveEntryWidget();       
     void deletePanel();           
     void demoDetaching();         
+    void toggleSearch();
 
 private:
     void setupUi();
@@ -32,6 +34,8 @@ private:
     QPointer<LogLineEdit> m_search;
     QPointer<LogLabel>    m_status;
     QPointer<QTimer>      m_searchTimer;
+    QMetaObject::Connection m_searchConnection;
+    bool m_searchPaused = false;
 
     QPointer<LogPanel>    m_panel;
     QPointer<QVBoxLayout> m_panelLayout;
@@ -41,6 +45,7 @@ private:
 
     QPointer<LogButton>   m_moveButton;
     QPointer<LogButton>   m_deleteButton;
+    QPointer<LogButton>   m_searchToggle;
 };
 
 #endif // MAINWINDOW_H
