@@ -24,7 +24,7 @@ void MainWindow::setupUi()
     m_rootLayout->addWidget(m_title.data());
 
     m_search = new LogLineEdit(this);
-    m_search->setPlaceholderText("Поиск по записям (демо-поле)");
+    m_search->setPlaceholderText("Поиск по записям");
     m_rootLayout->addWidget(m_search.data());
 
     m_status = new LogLabel("Статус: приложение запущено", this);
@@ -35,11 +35,23 @@ void MainWindow::setupUi()
     m_rootLayout->addWidget(m_panel.data());
     m_panelLayout = new QVBoxLayout(m_panel.data());
 
-    LogButton *staticEntry = new LogButton("Запись: example@mail.com", m_panel.data());
+    auto *staticEntry = new LogButton("Запись: example@mail.com", m_panel.data());
     m_panelLayout->addWidget(staticEntry);
+    m_searchEntries.append(staticEntry);
 
     m_movable = new LogButton("Запись: vk.com (в панели)", m_panel.data());
     m_panelLayout->addWidget(m_movable.data());
+    m_searchEntries.append(m_movable);
+
+    m_searchTimer = new QTimer(this);
+    m_searchTimer->setSingleShot(true);
+    m_searchTimer->setInterval(300);
+    connect(m_searchTimer.data(), &QTimer::timeout, this, [this]() {
+        applySearch();
+    });
+    connect(m_search.data(), &QLineEdit::textChanged, this, [this]() {
+        m_searchTimer->start();
+    });
 
     m_moveButton = new LogButton("Переместить запись: панель <-> окно", this);
     connect(m_moveButton.data(), &QPushButton::clicked,
@@ -67,6 +79,34 @@ void MainWindow::setStatus(const QString &text)
     if (!m_status.isNull()) {
         m_status->setText(text);
     }
+}
+
+void MainWindow::applySearch()
+{
+    if (m_search.isNull()) {
+        return;
+    }
+
+    const QString query = m_search->text().trimmed();
+    int matchCount = 0;
+    int entryCount = 0;
+
+    for (const QPointer<LogButton> &entry : m_searchEntries) {
+        if (entry.isNull()) {
+            continue;
+        }
+
+        ++entryCount;
+        const bool matches = entry->text().contains(query, Qt::CaseInsensitive);
+        entry->setVisible(matches);
+        if (matches) {
+            ++matchCount;
+        }
+    }
+
+    setStatus(QString("Поиск: найдено записей — %1 из %2.")
+                  .arg(matchCount)
+                  .arg(entryCount));
 }
 
 void MainWindow::moveEntryWidget()
@@ -104,6 +144,7 @@ void MainWindow::moveEntryWidget()
                   "Теперь она будет удалена вместе с панелью.");
     }
     m_movable->show();
+    m_searchTimer->start();
     qDebug() << "[SET_PARENT] Новый владелец записи:"
              << m_movable->parentWidget()->objectName();
 }
