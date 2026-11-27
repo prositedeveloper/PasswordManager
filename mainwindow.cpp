@@ -32,7 +32,12 @@ void MainWindow::setupUi()
     m_rootLayout->addWidget(m_status.data());
 
     m_panel = new LogPanel("Группа: Соцсети", this);
+    connect(m_panel.data(), &LogPanel::clicked, this, [this]() {
+        setStatus("Панель получила событие mousePressEvent. "
+                  "Сигнал clicked обработан главным окном.");
+    });
     m_rootLayout->addWidget(m_panel.data());
+    m_panel->setMinimumHeight(140);
     m_panelLayout = new QVBoxLayout(m_panel.data());
 
     auto *staticEntry = new LogButton("Запись: example@mail.com", m_panel.data());

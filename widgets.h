@@ -5,6 +5,7 @@
 #include <QFrame>
 #include <QLabel>
 #include <QLineEdit>
+#include <QMouseEvent>
 #include <QPushButton>
 #include <QWidget>
 
@@ -55,18 +56,33 @@ public:
 
 class LogPanel : public QFrame
 {
+    Q_OBJECT
+
 public:
     explicit LogPanel(const QString &title, QWidget *parent = nullptr)
         : QFrame(parent)
     {
         setObjectName(title);
         setFrameShape(QFrame::StyledPanel);
+        setToolTip("Щёлкните по свободной области панели");
         qDebug() << "[CREATE] LogPanel" << title;
     }
 
     ~LogPanel() override
     {
         qDebug() << "[DESTROY] LogPanel" << objectName();
+    }
+
+signals:
+    void clicked();
+
+protected:
+    void mousePressEvent(QMouseEvent *event) override
+    {
+        if (event->button() == Qt::LeftButton) {
+            emit clicked();
+        }
+        QFrame::mousePressEvent(event);
     }
 };
 
