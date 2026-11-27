@@ -11,7 +11,6 @@ set(CMAKE_AUTORCC ON)
 find_package(Qt6 REQUIRED COMPONENTS Core Gui Widgets Sql Network Concurrent)
 
 set(PROJECT_SOURCES
-    src/main.cpp
     src/MainWindow.cpp
     src/PasswordModel.cpp
     src/PasswordRepository.cpp
@@ -23,7 +22,7 @@ set(PROJECT_SOURCES
     src/NetworkService.cpp
 )
 
-add_executable(PasswordManager ${PROJECT_SOURCES})
+add_executable(PasswordManager ${PROJECT_SOURCES} src/main.cpp)
 
 target_include_directories(PasswordManager PRIVATE src)
 target_link_libraries(PasswordManager PRIVATE
@@ -37,6 +36,23 @@ target_link_libraries(PasswordManager PRIVATE
 
 if(WIN32)
     set_target_properties(PasswordManager PROPERTIES WIN32_EXECUTABLE ON)
+endif()
+
+option(BUILD_SCREENSHOT_TOOL "Build the local UI screenshot capture helper" OFF)
+if(BUILD_SCREENSHOT_TOOL)
+    add_executable(ScreenshotCapture
+        tools/ScreenshotCapture.cpp
+        ${PROJECT_SOURCES}
+    )
+    target_include_directories(ScreenshotCapture PRIVATE src)
+    target_link_libraries(ScreenshotCapture PRIVATE
+        Qt6::Core
+        Qt6::Gui
+        Qt6::Widgets
+        Qt6::Sql
+        Qt6::Network
+        Qt6::Concurrent
+    )
 endif()
 
 include(GNUInstallDirs)
