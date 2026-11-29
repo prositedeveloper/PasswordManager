@@ -40,6 +40,27 @@
 
 ## Сборка
 
+### Сборка через qmake
+
+Проект можно открыть в Qt Creator напрямую через [PasswordManager.pro](PasswordManager.pro).
+Сборка из командной строки:
+
+```powershell
+mkdir build-qmake
+cd build-qmake
+qmake6.exe ..\PasswordManager.pro
+mingw32-make -j4
+```
+
+На Linux:
+
+```bash
+mkdir -p build-qmake
+cd build-qmake
+qmake6 ../PasswordManager.pro
+make -j4
+```
+
 ### Windows (MinGW)
 
 ```powershell
@@ -102,4 +123,5 @@ docs/                 Руководство, архитектура, презе
 - [Руководство пользователя](docs/user-guide.md)
 - [Архитектура](docs/architecture.md)
 - [Презентация](docs/presentation.html)
+- [Презентация PowerPoint](docs/Vault-Презентация.pptx)
 - [История изменений](CHANGELOG.md)
