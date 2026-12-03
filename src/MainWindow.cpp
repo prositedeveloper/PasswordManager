@@ -188,7 +188,7 @@ QWidget *MainWindow::createDashboard() {
     auto *security = new QGroupBox(tr("Состояние защиты"));
     auto *securityLayout = new QVBoxLayout(security);
     auto *strength = new PasswordStrengthWidget;
-    strength->setScore(85);
+    strength->animateToScore(85);
     securityLayout->addWidget(strength);
     securityLayout->addWidget(new QLabel(tr("Данные шифруются локально с PBKDF2 и ChaCha20/HMAC.")));
     layout->addWidget(security);

@@ -115,5 +115,5 @@ void PasswordEntryDialog::generatePassword() {
 }
 
 void PasswordEntryDialog::updateStrength() {
-    m_strength->setScore(PasswordStrengthWidget::calculate(m_password->text()));
+    m_strength->animateToScore(PasswordStrengthWidget::calculate(m_password->text()));
 }

@@ -12,6 +12,7 @@ public:
 
     int score() const;
     void setScore(int score);
+    void animateToScore(int score);
     static int calculate(const QString &password);
 
     QSize sizeHint() const override;
