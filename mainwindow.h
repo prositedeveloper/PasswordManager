@@ -4,6 +4,8 @@
 #include <QMetaObject>
 #include <QPointer>
 #include <QList>
+#include <QFormLayout>
+#include <QResizeEvent>
 #include <QTimer>
 #include <QVBoxLayout>
 #include <QWidget>
@@ -22,6 +24,9 @@ private slots:
     void deletePanel();           
     void demoDetaching();         
     void toggleSearch();
+    void toggleSearchPolicy();
+    void toggleLayoutDensity();
+    void dumpLayoutDiagnostics();
 
 private:
     void setupUi();
@@ -29,6 +34,7 @@ private:
     void applySearch();
 
     QPointer<QVBoxLayout> m_rootLayout;
+    QPointer<QFormLayout> m_searchForm;
 
     QPointer<LogLabel>    m_title;
     QPointer<LogLineEdit> m_search;
@@ -46,6 +52,14 @@ private:
     QPointer<LogButton>   m_moveButton;
     QPointer<LogButton>   m_deleteButton;
     QPointer<LogButton>   m_searchToggle;
+    QPointer<LogButton>   m_policyToggle;
+    QPointer<LogButton>   m_densityToggle;
+    QPointer<LogButton>   m_diagnosticsButton;
+    bool m_searchExpands = true;
+    bool m_compactLayout = true;
+
+protected:
+    void resizeEvent(QResizeEvent *event) override;
 };
 
 #endif // MAINWINDOW_H
