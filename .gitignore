@@ -83,3 +83,6 @@ CMakeLists.txt.user*
 /build*/
 /release/
 /.qtcreator/
+credentials.json
+credentials.txt
+*.fmd
