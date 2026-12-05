@@ -28,6 +28,7 @@ void CredentialDelegate::setEditorData(QWidget *editor,
 {
     auto *lineEdit = qobject_cast<QLineEdit *>(editor);
     if (lineEdit == nullptr) {
+        qWarning() << "[EDITOR] Cannot load data into a non-QLineEdit editor";
         return;
     }
 
@@ -40,11 +41,19 @@ void CredentialDelegate::setModelData(QWidget *editor,
                                       const QModelIndex &index) const
 {
     auto *lineEdit = qobject_cast<QLineEdit *>(editor);
-    if (lineEdit == nullptr || model == nullptr) {
+    if (lineEdit == nullptr) {
+        qWarning() << "[EDITOR] Cannot save data from a non-QLineEdit editor";
+        return;
+    }
+    if (model == nullptr) {
+        qWarning() << "[EDITOR] Cannot save data without a model";
         return;
     }
 
-    model->setData(index, lineEdit->text().trimmed(), Qt::EditRole);
+    if (!model->setData(index, lineEdit->text().trimmed(), Qt::EditRole)) {
+        qWarning() << "[EDITOR] Model rejected the edited value";
+        return;
+    }
     qDebug() << "[EDITOR] setModelData";
 }
 

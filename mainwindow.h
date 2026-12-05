@@ -5,7 +5,10 @@
 #include <QPointer>
 #include <QList>
 #include <QFormLayout>
+#include <QListView>
 #include <QResizeEvent>
+#include <QSortFilterProxyModel>
+#include <QStringListModel>
 #include <QTimer>
 #include <QVBoxLayout>
 #include <QWidget>
@@ -27,6 +30,9 @@ private slots:
     void toggleSearchPolicy();
     void toggleLayoutDensity();
     void dumpLayoutDiagnostics();
+    void addCredential();
+    void removeSelectedCredential();
+    void clearCredentials();
 
 private:
     void setupUi();
@@ -45,6 +51,13 @@ private:
 
     QPointer<LogPanel>    m_panel;
     QPointer<QVBoxLayout> m_panelLayout;
+    QPointer<QStringListModel> m_credentialsModel;
+    QPointer<QSortFilterProxyModel> m_credentialsProxy;
+    QPointer<QListView> m_credentialsView;
+    QPointer<LogLineEdit> m_credentialInput;
+    QPointer<LogButton> m_addCredentialButton;
+    QPointer<LogButton> m_removeCredentialButton;
+    QPointer<LogButton> m_clearCredentialsButton;
 
     QList<QPointer<LogButton>> m_searchEntries;
     QPointer<LogButton>   m_movable;

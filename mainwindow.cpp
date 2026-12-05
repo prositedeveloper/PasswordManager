@@ -1,7 +1,12 @@
 #include "mainwindow.h"
+#include "credential_delegate.h"
 #include <QDebug>
 #include <QHBoxLayout>
+#include <QLineEdit>
+#include <QListView>
+#include <QSortFilterProxyModel>
 #include <QSizePolicy>
+#include <QStringListModel>
 
 namespace {
 
@@ -72,12 +77,65 @@ void MainWindow::setupUi()
     m_panelLayout->setContentsMargins(10, 10, 10, 10);
     m_panelLayout->setSpacing(8);
 
-    auto *staticEntry = new LogButton("Запись: example@mail.com", m_panel.data());
+    m_credentialsModel = new QStringListModel(this);
+    m_credentialsModel->setStringList({
+        "Почта — example@mail.com",
+        "Социальная сеть — user123",
+        "Облачное хранилище — user@example.com"
+    });
+
+    m_credentialsProxy = new QSortFilterProxyModel(this);
+    m_credentialsProxy->setSourceModel(m_credentialsModel.data());
+    m_credentialsProxy->setFilterCaseSensitivity(Qt::CaseInsensitive);
+
+    m_credentialsView = new QListView(m_panel.data());
+    m_credentialsView->setModel(m_credentialsProxy.data());
+    m_credentialsView->setSelectionMode(QAbstractItemView::SingleSelection);
+    m_credentialsView->setEditTriggers(QAbstractItemView::DoubleClicked);
+    m_credentialsView->setItemDelegate(
+        new CredentialDelegate(m_credentialsView.data()));
+    m_panelLayout->addWidget(m_credentialsView.data(), 1);
+
+    auto *credentialInputRow = new QHBoxLayout;
+    m_credentialInput = new LogLineEdit(m_panel.data());
+    m_credentialInput->setPlaceholderText("Сервис — имя пользователя");
+    m_addCredentialButton = new LogButton("Добавить", m_panel.data());
+    credentialInputRow->addWidget(m_credentialInput.data(), 1);
+    credentialInputRow->addWidget(m_addCredentialButton.data());
+    m_panelLayout->addLayout(credentialInputRow);
+    connect(m_addCredentialButton.data(), &QPushButton::clicked,
+            this, &MainWindow::addCredential);
+    connect(m_credentialInput.data(), &QLineEdit::returnPressed,
+            this, &MainWindow::addCredential);
+
+    auto *credentialActions = new QHBoxLayout;
+    m_removeCredentialButton = new LogButton("Удалить выбранную", m_panel.data());
+    m_clearCredentialsButton = new LogButton("Очистить список", m_panel.data());
+    m_removeCredentialButton->setEnabled(false);
+    credentialActions->addWidget(m_removeCredentialButton.data());
+    credentialActions->addWidget(m_clearCredentialsButton.data());
+    credentialActions->addStretch();
+    m_panelLayout->addLayout(credentialActions);
+    connect(m_removeCredentialButton.data(), &QPushButton::clicked,
+            this, &MainWindow::removeSelectedCredential);
+    connect(m_clearCredentialsButton.data(), &QPushButton::clicked,
+            this, &MainWindow::clearCredentials);
+    connect(m_credentialsView->selectionModel(),
+            &QItemSelectionModel::selectionChanged, this,
+            [this](const QItemSelection &, const QItemSelection &) {
+                if (!m_credentialsView.isNull()
+                    && !m_removeCredentialButton.isNull()) {
+                    m_removeCredentialButton->setEnabled(
+                        m_credentialsView->currentIndex().isValid());
+                }
+            });
+
+    auto *staticEntry = new LogButton("Демо-поиск: example@mail.com", m_panel.data());
     staticEntry->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Fixed);
     m_panelLayout->addWidget(staticEntry);
     m_searchEntries.append(staticEntry);
 
-    m_movable = new LogButton("Запись: vk.com (в панели)", m_panel.data());
+    m_movable = new LogButton("Демо владения: vk.com (в панели)", m_panel.data());
     m_movable->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Fixed);
     m_panelLayout->addWidget(m_movable.data());
     m_searchEntries.append(m_movable);
@@ -157,25 +215,122 @@ void MainWindow::applySearch()
     }
 
     const QString query = m_search->text().trimmed();
-    int matchCount = 0;
-    int entryCount = 0;
+    if (!m_credentialsProxy.isNull()) {
+        m_credentialsProxy->setFilterFixedString(query);
+    }
+
+    int demoMatchCount = 0;
+    int demoEntryCount = 0;
 
     for (const QPointer<LogButton> &entry : m_searchEntries) {
         if (entry.isNull()) {
             continue;
         }
 
-        ++entryCount;
+        ++demoEntryCount;
         const bool matches = entry->text().contains(query, Qt::CaseInsensitive);
         entry->setVisible(matches);
         if (matches) {
-            ++matchCount;
+            ++demoMatchCount;
         }
     }
 
-    setStatus(QString("Поиск: найдено записей — %1 из %2.")
-                  .arg(matchCount)
-                  .arg(entryCount));
+    const int modelMatches = m_credentialsProxy.isNull()
+        ? 0
+        : m_credentialsProxy->rowCount();
+    const int modelEntries = m_credentialsModel.isNull()
+        ? 0
+        : m_credentialsModel->rowCount();
+    setStatus(QString("Поиск: записей — %1 из %2; демо-виджетов — %3 из %4.")
+                  .arg(modelMatches)
+                  .arg(modelEntries)
+                  .arg(demoMatchCount)
+                  .arg(demoEntryCount));
+}
+
+void MainWindow::addCredential()
+{
+    if (m_credentialsModel.isNull() || m_credentialInput.isNull()) {
+        setStatus("Список записей недоступен.");
+        return;
+    }
+
+    const QString text = m_credentialInput->text().trimmed();
+    if (text.isEmpty()) {
+        setStatus("Введите сервис и имя пользователя.");
+        return;
+    }
+
+    const int row = m_credentialsModel->rowCount();
+    if (!m_credentialsModel->insertRow(row)) {
+        setStatus("Не удалось добавить запись в модель.");
+        return;
+    }
+    if (!m_credentialsModel->setData(m_credentialsModel->index(row, 0),
+                                     text, Qt::EditRole)) {
+        m_credentialsModel->removeRow(row);
+        setStatus("Не удалось сохранить запись в модели.");
+        return;
+    }
+
+    m_credentialInput->clear();
+    const QModelIndex proxyIndex =
+        m_credentialsProxy->mapFromSource(m_credentialsModel->index(row, 0));
+    if (proxyIndex.isValid()) {
+        m_credentialsView->setCurrentIndex(proxyIndex);
+        m_credentialsView->scrollTo(proxyIndex);
+    }
+    if (!m_clearCredentialsButton.isNull()) {
+        m_clearCredentialsButton->setEnabled(true);
+    }
+
+    qDebug() << "[CRUD] addCredential: model row" << row;
+    setStatus("Запись добавлена в модель.");
+}
+
+void MainWindow::removeSelectedCredential()
+{
+    if (m_credentialsView.isNull() || m_credentialsModel.isNull()
+        || m_credentialsProxy.isNull()) {
+        setStatus("Список записей недоступен.");
+        return;
+    }
+
+    const QModelIndex selected = m_credentialsView->currentIndex();
+    if (!selected.isValid()) {
+        setStatus("Сначала выберите запись для удаления.");
+        return;
+    }
+
+    const QModelIndex sourceIndex = m_credentialsProxy->mapToSource(selected);
+    if (!m_credentialsModel->removeRow(sourceIndex.row())) {
+        setStatus("Не удалось удалить запись из модели.");
+        return;
+    }
+
+    m_removeCredentialButton->setEnabled(false);
+    m_clearCredentialsButton->setEnabled(m_credentialsModel->rowCount() > 0);
+    qDebug() << "[CRUD] removeSelectedCredential: model row"
+             << sourceIndex.row();
+    setStatus("Выбранная запись удалена из модели.");
+}
+
+void MainWindow::clearCredentials()
+{
+    if (m_credentialsModel.isNull()) {
+        setStatus("Список записей недоступен.");
+        return;
+    }
+
+    m_credentialsModel->setStringList({});
+    if (!m_removeCredentialButton.isNull()) {
+        m_removeCredentialButton->setEnabled(false);
+    }
+    if (!m_clearCredentialsButton.isNull()) {
+        m_clearCredentialsButton->setEnabled(false);
+    }
+    qDebug() << "[CRUD] clearCredentials: model reset";
+    setStatus("Список записей очищен.");
 }
 
 void MainWindow::toggleSearch()
@@ -299,7 +454,7 @@ void MainWindow::moveEntryWidget()
         if (!m_rootLayout.isNull()) {
             m_rootLayout->addWidget(m_movable.data());
         }
-        m_movable->setText("Запись: vk.com (вне панели)");
+        m_movable->setText("Демо владения: vk.com (вне панели)");
         setStatus("setParent(this) сделал главное окно новым владельцем. "
                   "Панель больше не удалит эту запись автоматически.");
     } else {
@@ -310,7 +465,7 @@ void MainWindow::moveEntryWidget()
         if (!m_panelLayout.isNull()) {
             m_panelLayout->addWidget(m_movable.data());
         }
-        m_movable->setText("Запись: vk.com (в панели)");
+        m_movable->setText("Демо владения: vk.com (в панели)");
         setStatus("Запись снова стала ребёнком панели. "
                   "Теперь она будет удалена вместе с панелью.");
     }
