@@ -12,7 +12,12 @@
 #include <QTimer>
 #include <QVBoxLayout>
 #include <QWidget>
+#include <QColor>
 #include "widgets.h"
+
+class DrawingCanvas;
+class QCheckBox;
+class QComboBox;
 
 class MainWindow : public QWidget
 {
@@ -33,6 +38,13 @@ private slots:
     void addCredential();
     void removeSelectedCredential();
     void clearCredentials();
+    void selectDrawingLine();
+    void selectDrawingRect();
+    void selectDrawingEllipse();
+    void selectDrawingColor(int index);
+    void toggleDrawingAntialiasing(bool on);
+    void clearDrawingCanvas();
+    void refreshDrawingStatus(int count);
 
 private:
     void setupUi();
@@ -70,6 +82,14 @@ private:
     QPointer<LogButton>   m_diagnosticsButton;
     bool m_searchExpands = true;
     bool m_compactLayout = true;
+
+    QPointer<DrawingCanvas> m_drawingCanvas;
+    QPointer<LogButton> m_drawingLineButton;
+    QPointer<LogButton> m_drawingRectButton;
+    QPointer<LogButton> m_drawingEllipseButton;
+    QPointer<QComboBox> m_drawingColorCombo;
+    QPointer<QCheckBox> m_drawingAntialiasing;
+    QPointer<LogButton> m_drawingClearButton;
 
 protected:
     void resizeEvent(QResizeEvent *event) override;

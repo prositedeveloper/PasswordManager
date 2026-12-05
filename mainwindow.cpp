@@ -1,6 +1,9 @@
 #include "mainwindow.h"
 #include "credential_delegate.h"
+#include "drawingcanvas.h"
 #include <QDebug>
+#include <QCheckBox>
+#include <QComboBox>
 #include <QHBoxLayout>
 #include <QLineEdit>
 #include <QListView>
@@ -40,9 +43,9 @@ MainWindow::~MainWindow()
 void MainWindow::setupUi()
 {
     setObjectName("MainWindow");
-    setWindowTitle("Менеджер паролей — адаптивная компоновка Qt");
-    resize(560, 680);
-    setMinimumSize(440, 500);
+    setWindowTitle("Менеджер паролей — компоновка и графический холст");
+    resize(680, 820);
+    setMinimumSize(520, 650);
 
     m_rootLayout = new QVBoxLayout(this);
     m_rootLayout->setContentsMargins(16, 16, 16, 16);
@@ -196,6 +199,57 @@ void MainWindow::setupUi()
             this, &MainWindow::demoDetaching);
     panelActions->addWidget(detachButton);
     m_rootLayout->addLayout(panelActions);
+
+    auto *drawingRow = new QHBoxLayout;
+    m_drawingLineButton = new LogButton("Холст: линия", this);
+    m_drawingRectButton = new LogButton("Холст: прямоугольник", this);
+    m_drawingEllipseButton = new LogButton("Холст: эллипс", this);
+    for (LogButton *button : {m_drawingLineButton.data(),
+                              m_drawingRectButton.data(),
+                              m_drawingEllipseButton.data()}) {
+        button->setCheckable(true);
+    }
+    m_drawingLineButton->setChecked(true);
+    drawingRow->addWidget(m_drawingLineButton.data());
+    drawingRow->addWidget(m_drawingRectButton.data());
+    drawingRow->addWidget(m_drawingEllipseButton.data());
+
+    m_drawingColorCombo = new QComboBox(this);
+    m_drawingColorCombo->addItem("Чёрный", QColor(Qt::black));
+    m_drawingColorCombo->addItem("Красный", QColor("#e74c3c"));
+    m_drawingColorCombo->addItem("Зелёный", QColor("#2ecc71"));
+    m_drawingColorCombo->addItem("Синий", QColor("#3498db"));
+    m_drawingColorCombo->setToolTip("Цвет контура и полупрозрачной заливки");
+    drawingRow->addWidget(m_drawingColorCombo.data());
+
+    m_drawingAntialiasing = new QCheckBox("Сглаживание", this);
+    m_drawingAntialiasing->setChecked(true);
+    drawingRow->addWidget(m_drawingAntialiasing.data());
+
+    m_drawingClearButton = new LogButton("Очистить холст", this);
+    drawingRow->addStretch();
+    drawingRow->addWidget(m_drawingClearButton.data());
+    m_rootLayout->addLayout(drawingRow);
+
+    m_drawingCanvas = new DrawingCanvas(this);
+    m_drawingCanvas->setMinimumHeight(240);
+    m_rootLayout->addWidget(m_drawingCanvas.data(), 1);
+
+    connect(m_drawingLineButton.data(), &QPushButton::clicked,
+            this, &MainWindow::selectDrawingLine);
+    connect(m_drawingRectButton.data(), &QPushButton::clicked,
+            this, &MainWindow::selectDrawingRect);
+    connect(m_drawingEllipseButton.data(), &QPushButton::clicked,
+            this, &MainWindow::selectDrawingEllipse);
+    connect(m_drawingColorCombo.data(),
+            qOverload<int>(&QComboBox::currentIndexChanged),
+            this, &MainWindow::selectDrawingColor);
+    connect(m_drawingAntialiasing.data(), &QCheckBox::toggled,
+            this, &MainWindow::toggleDrawingAntialiasing);
+    connect(m_drawingClearButton.data(), &QPushButton::clicked,
+            this, &MainWindow::clearDrawingCanvas);
+    connect(m_drawingCanvas.data(), &DrawingCanvas::shapesChanged,
+            this, &MainWindow::refreshDrawingStatus);
 
     setStatus("Готово. Все виджеты созданы с родителями. "
               "Центральная панель растёт вместе с окном.");
@@ -522,4 +576,63 @@ void MainWindow::demoDetaching()
 
     tempOwner->deleteLater();
     detachedChild->deleteLater();   
+}
+
+void MainWindow::selectDrawingLine()
+{
+    if (m_drawingCanvas.isNull())
+        return;
+    m_drawingCanvas->setTool(DrawingTool::Line);
+    m_drawingLineButton->setChecked(true);
+    m_drawingRectButton->setChecked(false);
+    m_drawingEllipseButton->setChecked(false);
+    setStatus("Холст: выбран инструмент «Линия».");
+}
+
+void MainWindow::selectDrawingRect()
+{
+    if (m_drawingCanvas.isNull())
+        return;
+    m_drawingCanvas->setTool(DrawingTool::Rect);
+    m_drawingLineButton->setChecked(false);
+    m_drawingRectButton->setChecked(true);
+    m_drawingEllipseButton->setChecked(false);
+    setStatus("Холст: выбран инструмент «Прямоугольник».");
+}
+
+void MainWindow::selectDrawingEllipse()
+{
+    if (m_drawingCanvas.isNull())
+        return;
+    m_drawingCanvas->setTool(DrawingTool::Ellipse);
+    m_drawingLineButton->setChecked(false);
+    m_drawingRectButton->setChecked(false);
+    m_drawingEllipseButton->setChecked(true);
+    setStatus("Холст: выбран инструмент «Эллипс».");
+}
+
+void MainWindow::selectDrawingColor(int index)
+{
+    if (m_drawingCanvas.isNull() || m_drawingColorCombo.isNull())
+        return;
+    m_drawingCanvas->setColor(
+        m_drawingColorCombo->itemData(index).value<QColor>());
+}
+
+void MainWindow::toggleDrawingAntialiasing(bool on)
+{
+    if (!m_drawingCanvas.isNull())
+        m_drawingCanvas->setAntialiasing(on);
+}
+
+void MainWindow::clearDrawingCanvas()
+{
+    if (!m_drawingCanvas.isNull())
+        m_drawingCanvas->clear();
+}
+
+void MainWindow::refreshDrawingStatus(int count)
+{
+    setStatus(QString("Холст обновлён: фигур — %1.")
+                  .arg(count));
 }
