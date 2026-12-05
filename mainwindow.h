@@ -13,13 +13,18 @@
 #include <QVBoxLayout>
 #include <QWidget>
 #include <QColor>
+#include <QEasingCurve>
 #include "widgets.h"
 
 class DrawingCanvas;
+class LoadingSpinner;
 class QCheckBox;
 class QComboBox;
 class QCloseEvent;
 class QEvent;
+class QLabel;
+class QGraphicsOpacityEffect;
+class QSequentialAnimationGroup;
 
 class MainWindow : public QWidget
 {
@@ -47,11 +52,16 @@ private slots:
     void toggleDrawingAntialiasing(bool on);
     void clearDrawingCanvas();
     void refreshDrawingStatus(int count);
+    void toggleLab8Spinner();
+    void animateLab8Box();
+    void runLab8Group();
+    void showLab8Notification();
 
 private:
     void setupUi();
     void setStatus(const QString &text);
     void applySearch();
+    QEasingCurve selectedLab8Easing() const;
 
     QPointer<QVBoxLayout> m_rootLayout;
     QPointer<QFormLayout> m_searchForm;
@@ -92,6 +102,17 @@ private:
     QPointer<QComboBox> m_drawingColorCombo;
     QPointer<QCheckBox> m_drawingAntialiasing;
     QPointer<LogButton> m_drawingClearButton;
+    QPointer<LoadingSpinner> m_lab8Spinner;
+    QPointer<QWidget> m_lab8AnimationBox;
+    QPointer<QLabel> m_lab8Notification;
+    QPointer<QComboBox> m_lab8Easing;
+    QPointer<LogButton> m_lab8SpinnerButton;
+    QPointer<LogButton> m_lab8GeometryButton;
+    QPointer<LogButton> m_lab8GroupButton;
+    QPointer<LogButton> m_lab8NotificationButton;
+    QPointer<QSequentialAnimationGroup> m_lab8NotificationGroup;
+    QPointer<QGraphicsOpacityEffect> m_lab8NotificationOpacity;
+    bool m_lab8BoxAlternate = false;
 
 protected:
     bool event(QEvent *event) override;
