@@ -12,19 +12,13 @@
 #include <QTimer>
 #include <QVBoxLayout>
 #include <QWidget>
-#include <QColor>
-#include <QEasingCurve>
 #include "widgets.h"
 
-class DrawingCanvas;
-class LoadingSpinner;
 class QCheckBox;
 class QComboBox;
 class QCloseEvent;
 class QEvent;
 class QLabel;
-class QGraphicsOpacityEffect;
-class QSequentialAnimationGroup;
 class Lab9TextWorker;
 class QThread;
 class QProgressBar;
@@ -51,17 +45,6 @@ private slots:
     void addCredential();
     void removeSelectedCredential();
     void clearCredentials();
-    void selectDrawingLine();
-    void selectDrawingRect();
-    void selectDrawingEllipse();
-    void selectDrawingColor(int index);
-    void toggleDrawingAntialiasing(bool on);
-    void clearDrawingCanvas();
-    void refreshDrawingStatus(int count);
-    void toggleLab8Spinner();
-    void animateLab8Box();
-    void runLab8Group();
-    void showLab8Notification();
     void browseLab9File();
     void generateLab9File();
     void startLab9Parsing();
@@ -76,7 +59,6 @@ private:
     void setupUi();
     void setStatus(const QString &text);
     void applySearch();
-    QEasingCurve selectedLab8Easing() const;
     void setupLab9Thread();
     void shutdownLab9Thread();
     void setLab9Busy(bool busy);
@@ -115,24 +97,6 @@ private:
     bool m_searchExpands = true;
     bool m_compactLayout = true;
 
-    QPointer<DrawingCanvas> m_drawingCanvas;
-    QPointer<LogButton> m_drawingLineButton;
-    QPointer<LogButton> m_drawingRectButton;
-    QPointer<LogButton> m_drawingEllipseButton;
-    QPointer<QComboBox> m_drawingColorCombo;
-    QPointer<QCheckBox> m_drawingAntialiasing;
-    QPointer<LogButton> m_drawingClearButton;
-    QPointer<LoadingSpinner> m_lab8Spinner;
-    QPointer<QWidget> m_lab8AnimationBox;
-    QPointer<QLabel> m_lab8Notification;
-    QPointer<QComboBox> m_lab8Easing;
-    QPointer<LogButton> m_lab8SpinnerButton;
-    QPointer<LogButton> m_lab8GeometryButton;
-    QPointer<LogButton> m_lab8GroupButton;
-    QPointer<LogButton> m_lab8NotificationButton;
-    QPointer<QSequentialAnimationGroup> m_lab8NotificationGroup;
-    QPointer<QGraphicsOpacityEffect> m_lab8NotificationOpacity;
-    bool m_lab8BoxAlternate = false;
     QThread *m_lab9Thread = nullptr;
     QPointer<Lab9TextWorker> m_lab9Worker;
     QPointer<QLineEdit> m_lab9PathEdit;

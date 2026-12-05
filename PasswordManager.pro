@@ -13,17 +13,12 @@ SOURCES += \
     main.cpp \
     mainwindow.cpp \
     credential_delegate.cpp \
-    drawingcanvas.cpp \
-    animationwidgets.cpp \
     lab9textworker.cpp
 
 HEADERS += \
     mainwindow.h \
     widgets.h \
     credential_delegate.h \
-    drawingcanvas.h \
-    animationwidgets.h \
-    drawingshape.h \
     lab9textworker.h
 
 # Default rules for deployment.
