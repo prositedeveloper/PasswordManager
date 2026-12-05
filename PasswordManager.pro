@@ -1,4 +1,4 @@
-QT += widgets
+QT += widgets concurrent
 CONFIG += c++17
 CONFIG -= app_bundle
 
@@ -14,7 +14,8 @@ SOURCES += \
     mainwindow.cpp \
     credential_delegate.cpp \
     drawingcanvas.cpp \
-    animationwidgets.cpp
+    animationwidgets.cpp \
+    lab9textworker.cpp
 
 HEADERS += \
     mainwindow.h \
@@ -22,7 +23,8 @@ HEADERS += \
     credential_delegate.h \
     drawingcanvas.h \
     animationwidgets.h \
-    drawingshape.h
+    drawingshape.h \
+    lab9textworker.h
 
 # Default rules for deployment.
 qnx: target.path = /tmp/$${TARGET}/bin
