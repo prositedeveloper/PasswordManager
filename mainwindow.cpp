@@ -1,12 +1,23 @@
 #include "mainwindow.h"
 #include "credential_delegate.h"
 #include "drawingcanvas.h"
+#include <QApplication>
+#include <QClipboard>
+#include <QCloseEvent>
 #include <QDebug>
 #include <QCheckBox>
 #include <QComboBox>
+#include <QDropEvent>
+#include <QEvent>
 #include <QHBoxLayout>
+#include <QInputMethodEvent>
+#include <QKeyEvent>
+#include <QKeySequence>
 #include <QLineEdit>
 #include <QListView>
+#include <QMessageBox>
+#include <QMimeData>
+#include <QShortcut>
 #include <QSortFilterProxyModel>
 #include <QSizePolicy>
 #include <QStringListModel>
@@ -27,6 +38,11 @@ const char *policyName(QSizePolicy::Policy policy)
     return "Unknown";
 }
 
+bool containsLineBreak(const QString &text)
+{
+    return text.contains(QLatin1Char('\n')) || text.contains(QLatin1Char('\r'));
+}
+
 }
 
 MainWindow::MainWindow(QWidget *parent)
@@ -43,7 +59,7 @@ MainWindow::~MainWindow()
 void MainWindow::setupUi()
 {
     setObjectName("MainWindow");
-    setWindowTitle("Менеджер паролей — компоновка и графический холст");
+    setWindowTitle("Менеджер паролей — события, компоновка и графический холст");
     resize(680, 820);
     setMinimumSize(520, 650);
 
@@ -59,7 +75,7 @@ void MainWindow::setupUi()
     m_searchForm->setHorizontalSpacing(10);
     m_searchForm->setVerticalSpacing(6);
     m_search = new LogLineEdit(this);
-    m_search->setPlaceholderText("Поиск по записям");
+    m_search->setPlaceholderText("Поиск по записям (Ctrl+F)");
     m_search->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Fixed);
     m_searchForm->addRow("Поиск записей:", m_search.data());
     m_rootLayout->addLayout(m_searchForm.data());
@@ -101,8 +117,9 @@ void MainWindow::setupUi()
 
     auto *credentialInputRow = new QHBoxLayout;
     m_credentialInput = new LogLineEdit(m_panel.data());
-    m_credentialInput->setPlaceholderText("Сервис — имя пользователя");
+    m_credentialInput->setPlaceholderText("Сервис — имя пользователя (Ctrl+S добавляет)");
     m_addCredentialButton = new LogButton("Добавить", m_panel.data());
+    m_addCredentialButton->setToolTip("Добавить запись (Ctrl+S)");
     credentialInputRow->addWidget(m_credentialInput.data(), 1);
     credentialInputRow->addWidget(m_addCredentialButton.data());
     m_panelLayout->addLayout(credentialInputRow);
@@ -251,8 +268,100 @@ void MainWindow::setupUi()
     connect(m_drawingCanvas.data(), &DrawingCanvas::shapesChanged,
             this, &MainWindow::refreshDrawingStatus);
 
+    auto *saveShortcut = new QShortcut(QKeySequence::Save, this);
+    saveShortcut->setContext(Qt::ApplicationShortcut);
+    connect(saveShortcut, &QShortcut::activated,
+            this, &MainWindow::addCredential);
+
+    auto *newShortcut = new QShortcut(QKeySequence::New, this);
+    newShortcut->setContext(Qt::ApplicationShortcut);
+    connect(newShortcut, &QShortcut::activated, this, [this]() {
+        if (!m_credentialInput.isNull()) {
+            m_credentialInput->clear();
+            m_credentialInput->setFocus();
+            setStatus("Новая запись: введите сервис и имя пользователя.");
+        }
+    });
+
+    qApp->installEventFilter(this);
     setStatus("Готово. Все виджеты созданы с родителями. "
-              "Центральная панель растёт вместе с окном.");
+              "Ctrl+S — добавить запись, Ctrl+N — новая запись, Ctrl+F — поиск.");
+}
+
+bool MainWindow::event(QEvent *event)
+{
+    const bool handled = QWidget::event(event);
+    if (event->type() == QEvent::WindowActivate) {
+        qDebug() << "[EVENT] MainWindow activated";
+    } else if (event->type() == QEvent::WindowDeactivate) {
+        qDebug() << "[EVENT] MainWindow deactivated";
+    }
+    return handled;
+}
+
+bool MainWindow::eventFilter(QObject *watched, QEvent *event)
+{
+    if (event->type() == QEvent::KeyPress) {
+        const auto *keyEvent = static_cast<QKeyEvent *>(event);
+        const Qt::KeyboardModifiers modifiers = keyEvent->modifiers()
+            & (Qt::ControlModifier | Qt::ShiftModifier
+               | Qt::AltModifier | Qt::MetaModifier);
+        if (keyEvent->key() == Qt::Key_F && modifiers == Qt::ControlModifier) {
+            if (!m_search.isNull()) {
+                m_search->setFocus(Qt::ShortcutFocusReason);
+                m_search->selectAll();
+                setStatus("Поиск активирован сочетанием Ctrl+F.");
+            }
+            return true;
+        }
+
+        if (watched == m_credentialInput.data()
+            && keyEvent->matches(QKeySequence::Paste)
+            && containsLineBreak(QApplication::clipboard()->text())) {
+            qDebug() << "[FILTER] blocked multiline credential paste";
+            setStatus("Вставка заблокирована: запись должна быть в одну строку.");
+            return true;
+        }
+    }
+
+    if (watched == m_credentialInput.data()) {
+        if (event->type() == QEvent::InputMethod) {
+            const auto *inputEvent = static_cast<QInputMethodEvent *>(event);
+            if (containsLineBreak(inputEvent->commitString())) {
+                qDebug() << "[FILTER] blocked multiline input method text";
+                setStatus("Ввод заблокирован: запись должна быть в одну строку.");
+                return true;
+            }
+        } else if (event->type() == QEvent::Drop) {
+            const auto *dropEvent = static_cast<QDropEvent *>(event);
+            if (dropEvent->mimeData()->hasText()
+                && containsLineBreak(dropEvent->mimeData()->text())) {
+                qDebug() << "[FILTER] blocked multiline credential drop";
+                setStatus("Перетаскивание заблокировано: запись должна быть в одну строку.");
+                return true;
+            }
+        } else if (event->type() == QEvent::MouseButtonPress) {
+            qDebug() << "[EVENT] credential input mouse press";
+        }
+    }
+
+    return QWidget::eventFilter(watched, event);
+}
+
+void MainWindow::closeEvent(QCloseEvent *event)
+{
+    const QMessageBox::StandardButton answer = QMessageBox::question(
+        this,
+        "Завершение работы",
+        "Закрыть учебное приложение? Данные модели не сохраняются после выхода.",
+        QMessageBox::Yes | QMessageBox::No,
+        QMessageBox::No);
+    if (answer == QMessageBox::Yes) {
+        event->accept();
+    } else {
+        event->ignore();
+        setStatus("Закрытие отменено.");
+    }
 }
 
 void MainWindow::setStatus(const QString &text)

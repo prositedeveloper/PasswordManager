@@ -18,6 +18,8 @@
 class DrawingCanvas;
 class QCheckBox;
 class QComboBox;
+class QCloseEvent;
+class QEvent;
 
 class MainWindow : public QWidget
 {
@@ -92,6 +94,9 @@ private:
     QPointer<LogButton> m_drawingClearButton;
 
 protected:
+    bool event(QEvent *event) override;
+    bool eventFilter(QObject *watched, QEvent *event) override;
+    void closeEvent(QCloseEvent *event) override;
     void resizeEvent(QResizeEvent *event) override;
 };
 
