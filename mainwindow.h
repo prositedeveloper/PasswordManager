@@ -25,6 +25,11 @@ class QProgressBar;
 class QLineEdit;
 class QPushButton;
 class QPlainTextEdit;
+class QFileSystemModel;
+class QFileSystemWatcher;
+class QTreeView;
+class QSplitter;
+class QLabel;
 
 class MainWindow : public QWidget
 {
@@ -54,6 +59,22 @@ private slots:
     void onLab9Finished(int words, int uniqueWords, qint64 elapsedMs);
     void onLab9Error(const QString &message);
     void onLab9Cancelled();
+    void lab10ChooseRoot();
+    void lab10CreateDirectory();
+    void lab10Copy();
+    void lab10Rename();
+    void lab10Delete();
+    void lab10ContextMenu(const QPoint &pos);
+    void lab10RefreshMetadata();
+    void lab10PreviewText();
+    void lab10SaveJson();
+    void lab10LoadJson();
+    void lab10ExportText();
+    void lab10ImportText();
+    void lab10ExportBinary();
+    void lab10ImportBinary();
+    void lab10DirectoryChanged(const QString &path);
+    void lab10WatchedFileChanged(const QString &path);
 
 private:
     void setupUi();
@@ -64,6 +85,18 @@ private:
     void setLab9Busy(bool busy);
     void showLab9Top(const QList<QPair<QString, int>> &top,
                      const QString &title);
+    QString lab10CurrentPath() const;
+    QString lab10DataDirectory() const;
+    QString lab10DefaultJsonPath() const;
+    void lab10Log(const QString &text);
+    void lab10Warn(const QString &text);
+    void lab10WatchDirectory(const QString &path);
+    bool lab10SaveCredentialsJson(const QString &path, QString *error);
+    bool lab10LoadCredentialsJson(const QString &path, QString *error);
+    bool lab10ExportCredentialsText(const QString &path, QString *error);
+    bool lab10ImportCredentialsText(const QString &path, QString *error);
+    bool lab10ExportCredentialsBinary(const QString &path, QString *error);
+    bool lab10ImportCredentialsBinary(const QString &path, QString *error);
 
     QPointer<QVBoxLayout> m_rootLayout;
     QPointer<QFormLayout> m_searchForm;
@@ -110,6 +143,12 @@ private:
     QPointer<LogLabel> m_lab9Status;
     QPointer<QPlainTextEdit> m_lab9Result;
     bool m_lab9Running = false;
+    QFileSystemModel *m_lab10Model = nullptr;
+    QTreeView *m_lab10Tree = nullptr;
+    QFileSystemWatcher *m_lab10Watcher = nullptr;
+    QPlainTextEdit *m_lab10Metadata = nullptr;
+    QLabel *m_lab10Status = nullptr;
+    QString m_lab10WatchedDirectory;
 
 protected:
     bool event(QEvent *event) override;

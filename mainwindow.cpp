@@ -31,6 +31,22 @@
 #include <QStandardPaths>
 #include <QTextStream>
 #include <QThread>
+#include <QAction>
+#include <QDataStream>
+#include <QFileInfo>
+#include <QFileSystemModel>
+#include <QFileSystemWatcher>
+#include <QHeaderView>
+#include <QInputDialog>
+#include <QJsonArray>
+#include <QJsonDocument>
+#include <QJsonObject>
+#include <QJsonParseError>
+#include <QMenu>
+#include <QSaveFile>
+#include <QSplitter>
+#include <QStorageInfo>
+#include <QTreeView>
 #include <QtConcurrent/QtConcurrentRun>
 
 namespace {
@@ -61,6 +77,23 @@ MainWindow::MainWindow(QWidget *parent)
 {
     setupUi();
     setupLab9Thread();
+
+    m_lab10Watcher = new QFileSystemWatcher(this);
+    connect(m_lab10Watcher, &QFileSystemWatcher::directoryChanged,
+            this, &MainWindow::lab10DirectoryChanged);
+    connect(m_lab10Watcher, &QFileSystemWatcher::fileChanged,
+            this, &MainWindow::lab10WatchedFileChanged);
+
+    const QString jsonPath = lab10DefaultJsonPath();
+    if (QFile::exists(jsonPath)) {
+        QString error;
+        if (lab10LoadCredentialsJson(jsonPath, &error))
+            lab10Log("[ЛБ10] JSON с записями восстановлен: " + jsonPath);
+        else
+            lab10Log("[ЛБ10] Ошибка восстановления JSON: " + error);
+        m_lab10Watcher->addPath(jsonPath);
+    }
+    lab10RefreshMetadata();
 }
 
 MainWindow::~MainWindow()
@@ -282,6 +315,91 @@ void MainWindow::setupUi()
 
     setLab9Busy(false);
 
+    auto *lab10Title = new LogLabel("Лабораторная №10: файловый менеджер", this);
+    m_rootLayout->addWidget(lab10Title);
+
+    auto *lab10Controls = new QHBoxLayout;
+    auto *lab10RootButton = new LogButton("ЛБ10: Корень", this);
+    auto *lab10MkdirButton = new LogButton("ЛБ10: Папка", this);
+    auto *lab10PreviewButton = new LogButton("ЛБ10: Просмотр TXT", this);
+    lab10Controls->addWidget(lab10RootButton);
+    lab10Controls->addWidget(lab10MkdirButton);
+    lab10Controls->addWidget(lab10PreviewButton);
+    lab10Controls->addStretch();
+    m_rootLayout->addLayout(lab10Controls);
+
+    auto *lab10Splitter = new QSplitter(Qt::Horizontal, this);
+    m_lab10Model = new QFileSystemModel(lab10Splitter);
+    m_lab10Model->setFilter(QDir::AllEntries | QDir::NoDotAndDotDot);
+    m_lab10Model->setReadOnly(false);
+    const QString lab10Root = QDir::homePath();
+    m_lab10Model->setRootPath(lab10Root);
+
+    m_lab10Tree = new QTreeView(lab10Splitter);
+    m_lab10Tree->setModel(m_lab10Model);
+    m_lab10Tree->setRootIndex(m_lab10Model->index(lab10Root));
+    m_lab10Tree->hideColumn(1);
+    m_lab10Tree->hideColumn(2);
+    m_lab10Tree->hideColumn(3);
+    m_lab10Tree->header()->setStretchLastSection(true);
+    m_lab10Tree->setContextMenuPolicy(Qt::CustomContextMenu);
+    lab10Splitter->addWidget(m_lab10Tree);
+
+    auto *lab10Right = new QWidget(lab10Splitter);
+    auto *lab10RightLayout = new QVBoxLayout(lab10Right);
+    lab10RightLayout->setContentsMargins(0, 0, 0, 0);
+    m_lab10Metadata = new QPlainTextEdit(lab10Right);
+    m_lab10Metadata->setReadOnly(true);
+    m_lab10Metadata->setMaximumHeight(180);
+    lab10RightLayout->addWidget(new QLabel("Метаданные файла:", lab10Right));
+    lab10RightLayout->addWidget(m_lab10Metadata, 1);
+
+    auto *lab10SaveRow = new QHBoxLayout;
+    auto *lab10SaveJson = new LogButton("JSON: сохранить", lab10Right);
+    auto *lab10LoadJson = new LogButton("JSON: загрузить", lab10Right);
+    lab10SaveRow->addWidget(lab10SaveJson);
+    lab10SaveRow->addWidget(lab10LoadJson);
+    lab10RightLayout->addLayout(lab10SaveRow);
+
+    auto *lab10TextRow = new QHBoxLayout;
+    auto *lab10ExportText = new LogButton("TXT: экспорт", lab10Right);
+    auto *lab10ImportText = new LogButton("TXT: импорт", lab10Right);
+    lab10TextRow->addWidget(lab10ExportText);
+    lab10TextRow->addWidget(lab10ImportText);
+    lab10RightLayout->addLayout(lab10TextRow);
+
+    auto *lab10BinaryRow = new QHBoxLayout;
+    auto *lab10ExportBinary = new LogButton("BIN: экспорт", lab10Right);
+    auto *lab10ImportBinary = new LogButton("BIN: импорт", lab10Right);
+    lab10BinaryRow->addWidget(lab10ExportBinary);
+    lab10BinaryRow->addWidget(lab10ImportBinary);
+    lab10RightLayout->addLayout(lab10BinaryRow);
+
+    lab10Splitter->addWidget(lab10Right);
+    lab10Splitter->setStretchFactor(0, 2);
+    lab10Splitter->setStretchFactor(1, 1);
+    m_rootLayout->addWidget(lab10Splitter, 1);
+
+    m_lab10Status = new QLabel("ЛБ10: файловый менеджер готов", this);
+    m_lab10Status->setWordWrap(true);
+    m_rootLayout->addWidget(m_lab10Status);
+
+    connect(lab10RootButton, &QPushButton::clicked, this, &MainWindow::lab10ChooseRoot);
+    connect(lab10MkdirButton, &QPushButton::clicked, this, &MainWindow::lab10CreateDirectory);
+    connect(lab10PreviewButton, &QPushButton::clicked, this, &MainWindow::lab10PreviewText);
+    connect(lab10SaveJson, &QPushButton::clicked, this, &MainWindow::lab10SaveJson);
+    connect(lab10LoadJson, &QPushButton::clicked, this, &MainWindow::lab10LoadJson);
+    connect(lab10ExportText, &QPushButton::clicked, this, &MainWindow::lab10ExportText);
+    connect(lab10ImportText, &QPushButton::clicked, this, &MainWindow::lab10ImportText);
+    connect(lab10ExportBinary, &QPushButton::clicked, this, &MainWindow::lab10ExportBinary);
+    connect(lab10ImportBinary, &QPushButton::clicked, this, &MainWindow::lab10ImportBinary);
+    connect(m_lab10Tree, &QTreeView::customContextMenuRequested,
+            this, &MainWindow::lab10ContextMenu);
+    connect(m_lab10Tree->selectionModel(), &QItemSelectionModel::currentChanged,
+            this, [this](const QModelIndex &, const QModelIndex &) {
+                lab10RefreshMetadata();
+            });
+
     auto *saveShortcut = new QShortcut(QKeySequence::Save, this);
     saveShortcut->setContext(Qt::ApplicationShortcut);
     connect(saveShortcut, &QShortcut::activated,
@@ -372,6 +490,9 @@ void MainWindow::closeEvent(QCloseEvent *event)
         QMessageBox::No);
     if (answer == QMessageBox::Yes) {
         shutdownLab9Thread();
+        QString error;
+        if (!lab10SaveCredentialsJson(lab10DefaultJsonPath(), &error))
+            lab10Log("[ЛБ10] Автосохранение не выполнено: " + error);
         event->accept();
     } else {
         event->ignore();
@@ -890,4 +1011,516 @@ void MainWindow::demoDetaching()
 
     tempOwner->deleteLater();
     detachedChild->deleteLater();   
+}
+
+QString MainWindow::lab10DataDirectory() const
+{
+    const QString directory =
+        QStandardPaths::writableLocation(QStandardPaths::AppDataLocation);
+    QDir().mkpath(directory);
+    return directory;
+}
+
+QString MainWindow::lab10DefaultJsonPath() const
+{
+    return QDir(lab10DataDirectory()).filePath("credentials.json");
+}
+
+QString MainWindow::lab10CurrentPath() const
+{
+    if (!m_lab10Tree)
+        return {};
+    const QModelIndex index = m_lab10Tree->currentIndex();
+    if (!index.isValid())
+        return m_lab10Model ? m_lab10Model->rootPath() : QString();
+    return m_lab10Model->filePath(index);
+}
+
+void MainWindow::lab10Log(const QString &text)
+{
+    setStatus(text);
+    qDebug().noquote() << text;
+}
+
+void MainWindow::lab10Warn(const QString &text)
+{
+    lab10Log("[ЛБ10] " + text);
+    QMessageBox::warning(this, "Лабораторная №10", text);
+}
+
+void MainWindow::lab10WatchDirectory(const QString &path)
+{
+    if (!m_lab10Watcher || path.isEmpty() || path == m_lab10WatchedDirectory)
+        return;
+    if (!m_lab10WatchedDirectory.isEmpty())
+        m_lab10Watcher->removePath(m_lab10WatchedDirectory);
+    m_lab10WatchedDirectory.clear();
+    if (QDir(path).exists() && m_lab10Watcher->addPath(path))
+        m_lab10WatchedDirectory = path;
+}
+
+void MainWindow::lab10RefreshMetadata()
+{
+    if (!m_lab10Metadata)
+        return;
+    const QString path = lab10CurrentPath();
+    if (path.isEmpty())
+        return;
+    const QFileInfo info(path);
+    QString text =
+        QString("Имя: %1\nПуть: %2\nТип: %3\nРазмер: %4\n"
+                "Изменён: %5\nСоздан: %6\n"
+                "Права: чтение %7, запись %8, исполнение %9\n")
+            .arg(info.fileName())
+            .arg(info.absoluteFilePath())
+            .arg(info.isDir() ? "каталог" : info.isSymLink() ? "ссылка" : "файл")
+            .arg(QLocale().formattedDataSize(info.size()))
+            .arg(info.lastModified().toString(Qt::ISODate))
+            .arg(info.birthTime().toString(Qt::ISODate))
+            .arg(info.isReadable() ? "да" : "нет")
+            .arg(info.isWritable() ? "да" : "нет")
+            .arg(info.isExecutable() ? "да" : "нет");
+    if (info.isDir())
+        text += QString("Элементов в каталоге: %1\n")
+                    .arg(QDir(path).entryList(QDir::NoDotAndDotDot).count());
+    const QStorageInfo storage(path);
+    if (storage.isValid())
+        text += QString("Свободно на томе: %1\n")
+                    .arg(QLocale().formattedDataSize(storage.bytesAvailable()));
+    m_lab10Metadata->setPlainText(text);
+    lab10WatchDirectory(info.isDir() ? path : info.absolutePath());
+}
+
+void MainWindow::lab10ChooseRoot()
+{
+    const QString directory = QFileDialog::getExistingDirectory(
+        this, "Выберите корень файлового дерева", QDir::homePath());
+    if (directory.isEmpty())
+        return;
+    m_lab10Model->setRootPath(directory);
+    m_lab10Tree->setRootIndex(m_lab10Model->index(directory));
+    lab10Log("[ЛБ10] Корень изменён: " + directory);
+}
+
+void MainWindow::lab10CreateDirectory()
+{
+    const QFileInfo info(lab10CurrentPath());
+    const QString base = info.isDir() ? info.absoluteFilePath() : info.absolutePath();
+    bool ok = false;
+    const QString name = QInputDialog::getText(
+        this, "Новый каталог", "Имя каталога:", QLineEdit::Normal, QString(), &ok);
+    if (!ok || name.isEmpty())
+        return;
+    QDir directory(base);
+    if (directory.exists(name)) {
+        lab10Warn("Каталог уже существует: " + directory.filePath(name));
+        return;
+    }
+    if (!directory.mkpath(name)) {
+        lab10Warn("Не удалось создать каталог.");
+        return;
+    }
+    lab10Log("[ЛБ10] Создан каталог: " + directory.filePath(name));
+}
+
+void MainWindow::lab10Copy()
+{
+    const QString source = lab10CurrentPath();
+    const QFileInfo info(source);
+    if (!info.exists()) {
+        lab10Warn("Файл не найден: " + source);
+        return;
+    }
+    if (info.isDir()) {
+        lab10Warn("Копирование каталогов в этой интеграции не поддерживается.");
+        return;
+    }
+    const QString target = QFileDialog::getSaveFileName(
+        this, "Куда скопировать", QDir::homePath() + "/" + info.fileName());
+    if (target.isEmpty())
+        return;
+    const QStorageInfo storage(QFileInfo(target).absolutePath());
+    if (storage.isValid() && storage.bytesAvailable() < info.size()) {
+        lab10Warn("На диске назначения недостаточно места.");
+        return;
+    }
+    if (QFile::exists(target)) {
+        if (QMessageBox::question(this, "Перезапись",
+                                  "Файл назначения существует. Перезаписать?",
+                                  QMessageBox::Yes | QMessageBox::No,
+                                  QMessageBox::No) != QMessageBox::Yes)
+            return;
+        if (!QFile::remove(target)) {
+            lab10Warn("Не удалось удалить существующий файл назначения.");
+            return;
+        }
+    }
+    if (!QFile::copy(source, target)) {
+        lab10Warn("Копирование не выполнено: проверьте права и свободное место.");
+        return;
+    }
+    lab10Log("[ЛБ10] Скопировано: " + source + " -> " + target);
+}
+
+void MainWindow::lab10Rename()
+{
+    const QFileInfo info(lab10CurrentPath());
+    if (!info.exists()) {
+        lab10Warn("Объект не найден.");
+        return;
+    }
+    bool ok = false;
+    const QString name = QInputDialog::getText(
+        this, "Переименование", "Новое имя:", QLineEdit::Normal,
+        info.fileName(), &ok);
+    if (!ok || name.isEmpty() || name == info.fileName())
+        return;
+    const QString target = QDir(info.absolutePath()).filePath(name);
+    if (QFile::exists(target)) {
+        lab10Warn("Имя занято: " + target);
+        return;
+    }
+    if (!QFile::rename(info.absoluteFilePath(), target))
+        lab10Warn("Переименование не выполнено.");
+    else
+        lab10Log("[ЛБ10] Переименовано: " + info.absoluteFilePath() + " -> " + target);
+}
+
+void MainWindow::lab10Delete()
+{
+    const QString path = lab10CurrentPath();
+    const QFileInfo info(path);
+    if (!info.exists()) {
+        lab10Warn("Объект не найден: " + path);
+        return;
+    }
+    const QString question = info.isDir()
+        ? "Удалить каталог со всем содержимым?\n" + path
+        : "Удалить файл?\n" + path;
+    if (QMessageBox::question(this, "Удаление", question,
+                               QMessageBox::Yes | QMessageBox::No,
+                               QMessageBox::No) != QMessageBox::Yes)
+        return;
+    const bool removed = info.isDir()
+        ? QDir(path).removeRecursively()
+        : QFile(path).remove();
+    if (!removed)
+        lab10Warn("Удаление не выполнено.");
+    else
+        lab10Log("[ЛБ10] Удалено: " + path);
+    lab10RefreshMetadata();
+}
+
+void MainWindow::lab10ContextMenu(const QPoint &pos)
+{
+    const QModelIndex index = m_lab10Tree->indexAt(pos);
+    if (index.isValid())
+        m_lab10Tree->setCurrentIndex(index);
+    QMenu menu(this);
+    QAction *copyAction = menu.addAction("Копировать...");
+    QAction *renameAction = menu.addAction("Переименовать...");
+    QAction *deleteAction = menu.addAction("Удалить");
+    menu.addSeparator();
+    QAction *mkdirAction = menu.addAction("Создать папку...");
+    QAction *propertiesAction = menu.addAction("Свойства");
+    copyAction->setEnabled(index.isValid());
+    renameAction->setEnabled(index.isValid());
+    deleteAction->setEnabled(index.isValid());
+    QAction *chosen = menu.exec(m_lab10Tree->viewport()->mapToGlobal(pos));
+    if (!chosen)
+        return;
+    if (chosen == copyAction) lab10Copy();
+    else if (chosen == renameAction) lab10Rename();
+    else if (chosen == deleteAction) lab10Delete();
+    else if (chosen == mkdirAction) lab10CreateDirectory();
+    else if (chosen == propertiesAction) lab10RefreshMetadata();
+}
+
+void MainWindow::lab10PreviewText()
+{
+    const QString path = lab10CurrentPath();
+    QFileInfo info(path);
+    if (!info.isFile()) {
+        lab10Warn("Выберите файл для текстового просмотра.");
+        return;
+    }
+    QFile file(path);
+    if (!file.open(QIODevice::ReadOnly | QIODevice::Text)) {
+        lab10Warn("Не удалось открыть файл: " + file.errorString());
+        return;
+    }
+    QTextStream input(&file);
+    input.setEncoding(QStringConverter::Utf8);
+    QString text;
+    int lines = 0;
+    while (!input.atEnd() && lines < 100) {
+        text += input.readLine() + '\n';
+        ++lines;
+    }
+    m_lab10Metadata->setPlainText("Просмотр первых " + QString::number(lines)
+                                  + " строк:\n" + path + "\n\n" + text);
+    lab10Log("[ЛБ10] Прочитано текстовых строк: " + QString::number(lines));
+}
+
+bool MainWindow::lab10SaveCredentialsJson(const QString &path, QString *error)
+{
+    QJsonArray array;
+    if (!m_credentialsModel.isNull()) {
+        for (int row = 0; row < m_credentialsModel->rowCount(); ++row)
+            array.append(m_credentialsModel->index(row, 0).data(Qt::EditRole).toString());
+    }
+    QJsonObject root;
+    root["formatVersion"] = 1;
+    root["savedAt"] = QDateTime::currentDateTime().toString(Qt::ISODate);
+    root["credentials"] = array;
+
+    QSaveFile file(path);
+    if (!file.open(QIODevice::WriteOnly)) {
+        if (error) *error = "Не удалось открыть JSON: " + file.errorString();
+        return false;
+    }
+    const QByteArray bytes = QJsonDocument(root).toJson(QJsonDocument::Indented);
+    if (file.write(bytes) != bytes.size()) {
+        if (error) *error = "Не удалось записать JSON: " + file.errorString();
+        return false;
+    }
+    if (!file.commit()) {
+        if (error) *error = "Не удалось атомарно сохранить JSON: " + file.errorString();
+        return false;
+    }
+    return true;
+}
+
+bool MainWindow::lab10LoadCredentialsJson(const QString &path, QString *error)
+{
+    QFile file(path);
+    if (!file.exists()) {
+        if (error) *error = "Файл проекта не найден: " + path;
+        return false;
+    }
+    if (!file.open(QIODevice::ReadOnly)) {
+        if (error) *error = "Не удалось открыть JSON: " + file.errorString();
+        return false;
+    }
+    QJsonParseError parseError{};
+    const QJsonDocument document =
+        QJsonDocument::fromJson(file.readAll(), &parseError);
+    if (parseError.error != QJsonParseError::NoError) {
+        if (error) *error = "Ошибка разбора JSON: " + parseError.errorString();
+        return false;
+    }
+    if (!document.isObject()) {
+        if (error) *error = "JSON верхнего уровня должен быть объектом";
+        return false;
+    }
+    const QJsonObject root = document.object();
+    if (root.value("formatVersion").toInt() != 1) {
+        if (error) *error = "Неподдерживаемая версия JSON";
+        return false;
+    }
+    if (!root.value("credentials").isArray()) {
+        if (error) *error = "Поле credentials повреждено";
+        return false;
+    }
+    QStringList loaded;
+    const QJsonArray array = root.value("credentials").toArray();
+    for (const QJsonValue &value : array) {
+        if (!value.isString()) {
+            if (error) *error = "Повреждён элемент credentials";
+            return false;
+        }
+        loaded.append(value.toString());
+    }
+    m_credentialsModel->setStringList(loaded);
+    return true;
+}
+
+void MainWindow::lab10SaveJson()
+{
+    const QString path = QFileDialog::getSaveFileName(
+        this, "Сохранить JSON записей", lab10DefaultJsonPath(),
+        "JSON (*.json)");
+    if (path.isEmpty())
+        return;
+    QString error;
+    if (!lab10SaveCredentialsJson(path, &error)) lab10Warn(error);
+    else lab10Log("[ЛБ10] JSON сохранён: " + path);
+}
+
+void MainWindow::lab10LoadJson()
+{
+    const QString path = QFileDialog::getOpenFileName(
+        this, "Загрузить JSON записей", lab10DataDirectory(),
+        "JSON (*.json)");
+    if (path.isEmpty())
+        return;
+    QString error;
+    if (!lab10LoadCredentialsJson(path, &error)) lab10Warn(error);
+    else lab10Log("[ЛБ10] JSON загружен: " + path);
+}
+
+bool MainWindow::lab10ExportCredentialsText(const QString &path, QString *error)
+{
+    QFile file(path);
+    if (!file.open(QIODevice::WriteOnly | QIODevice::Text | QIODevice::Truncate)) {
+        if (error) *error = "Не удалось открыть TXT: " + file.errorString();
+        return false;
+    }
+    QTextStream output(&file);
+    output.setEncoding(QStringConverter::Utf8);
+    output << "# PasswordManager credentials export v1\n";
+    if (!m_credentialsModel.isNull()) {
+        for (int row = 0; row < m_credentialsModel->rowCount(); ++row)
+            output << m_credentialsModel->index(row, 0).data(Qt::EditRole).toString()
+                   << '\n';
+    }
+    output.flush();
+    if (file.error() != QFile::NoError) {
+        if (error) *error = "Ошибка записи TXT: " + file.errorString();
+        return false;
+    }
+    return true;
+}
+
+bool MainWindow::lab10ImportCredentialsText(const QString &path, QString *error)
+{
+    QFile file(path);
+    if (!file.open(QIODevice::ReadOnly | QIODevice::Text)) {
+        if (error) *error = "Не удалось открыть TXT: " + file.errorString();
+        return false;
+    }
+    QTextStream input(&file);
+    input.setEncoding(QStringConverter::Utf8);
+    QStringList loaded;
+    while (!input.atEnd()) {
+        const QString line = input.readLine().trimmed();
+        if (!line.isEmpty() && !line.startsWith('#'))
+            loaded.append(line);
+    }
+    m_credentialsModel->setStringList(loaded);
+    return true;
+}
+
+void MainWindow::lab10ExportText()
+{
+    const QString path = QFileDialog::getSaveFileName(
+        this, "Экспорт в TXT", lab10DataDirectory() + "/credentials.txt",
+        "Текст (*.txt)");
+    if (path.isEmpty())
+        return;
+    QString error;
+    if (!lab10ExportCredentialsText(path, &error)) lab10Warn(error);
+    else lab10Log("[ЛБ10] TXT экспортирован: " + path);
+}
+
+void MainWindow::lab10ImportText()
+{
+    const QString path = QFileDialog::getOpenFileName(
+        this, "Импорт из TXT", lab10DataDirectory(),
+        "Текст (*.txt)");
+    if (path.isEmpty())
+        return;
+    QString error;
+    if (!lab10ImportCredentialsText(path, &error)) lab10Warn(error);
+    else lab10Log("[ЛБ10] TXT импортирован: " + path);
+}
+
+bool MainWindow::lab10ExportCredentialsBinary(const QString &path, QString *error)
+{
+    QFile file(path);
+    if (!file.open(QIODevice::WriteOnly | QIODevice::Truncate)) {
+        if (error) *error = "Не удалось открыть BIN: " + file.errorString();
+        return false;
+    }
+    QDataStream output(&file);
+    output.setVersion(QDataStream::Qt_6_0);
+    output << quint32(0x504D4431) << quint32(1)
+           << qint32(m_credentialsModel.isNull() ? 0 : m_credentialsModel->rowCount());
+    if (!m_credentialsModel.isNull()) {
+        for (int row = 0; row < m_credentialsModel->rowCount(); ++row)
+            output << m_credentialsModel->index(row, 0).data(Qt::EditRole).toString();
+    }
+    if (file.error() != QFile::NoError) {
+        if (error) *error = "Ошибка записи BIN: " + file.errorString();
+        return false;
+    }
+    return true;
+}
+
+bool MainWindow::lab10ImportCredentialsBinary(const QString &path, QString *error)
+{
+    QFile file(path);
+    if (!file.open(QIODevice::ReadOnly)) {
+        if (error) *error = "Не удалось открыть BIN: " + file.errorString();
+        return false;
+    }
+    QDataStream input(&file);
+    input.setVersion(QDataStream::Qt_6_0);
+    quint32 magic = 0;
+    quint32 version = 0;
+    qint32 count = 0;
+    input >> magic >> version >> count;
+    if (magic != quint32(0x504D4431)) {
+        if (error) *error = "Это не файл формата PasswordManager";
+        return false;
+    }
+    if (version != 1) {
+        if (error) *error = "Неподдерживаемая версия бинарного формата";
+        return false;
+    }
+    if (count < 0 || count > 1000000) {
+        if (error) *error = "Некорректное количество записей";
+        return false;
+    }
+    QStringList loaded;
+    for (qint32 i = 0; i < count; ++i) {
+        QString value;
+        input >> value;
+        loaded.append(value);
+    }
+    if (input.status() != QDataStream::Ok) {
+        if (error) *error = "Бинарный файл повреждён или обрезан";
+        return false;
+    }
+    m_credentialsModel->setStringList(loaded);
+    return true;
+}
+
+void MainWindow::lab10ExportBinary()
+{
+    const QString path = QFileDialog::getSaveFileName(
+        this, "Экспорт в BIN", lab10DataDirectory() + "/credentials.fmd",
+        "Данные PasswordManager (*.fmd)");
+    if (path.isEmpty())
+        return;
+    QString error;
+    if (!lab10ExportCredentialsBinary(path, &error)) lab10Warn(error);
+    else lab10Log("[ЛБ10] BIN экспортирован: " + path);
+}
+
+void MainWindow::lab10ImportBinary()
+{
+    const QString path = QFileDialog::getOpenFileName(
+        this, "Импорт BIN", lab10DataDirectory(),
+        "Данные PasswordManager (*.fmd);;Все файлы (*)");
+    if (path.isEmpty())
+        return;
+    QString error;
+    if (!lab10ImportCredentialsBinary(path, &error)) lab10Warn(error);
+    else lab10Log("[ЛБ10] BIN импортирован: " + path);
+}
+
+void MainWindow::lab10DirectoryChanged(const QString &path)
+{
+    lab10Log("[ЛБ10] Каталог изменён извне: " + path);
+    lab10RefreshMetadata();
+    if (!m_lab10Watcher->directories().contains(path) && QDir(path).exists())
+        m_lab10Watcher->addPath(path);
+}
+
+void MainWindow::lab10WatchedFileChanged(const QString &path)
+{
+    lab10Log("[ЛБ10] Файл изменён извне: " + path);
+    if (QFile::exists(path) && !m_lab10Watcher->files().contains(path))
+        m_lab10Watcher->addPath(path);
 }

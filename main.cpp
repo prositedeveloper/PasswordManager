@@ -4,6 +4,8 @@
 int main(int argc, char *argv[])
 {
     QApplication app(argc, argv);
+    QCoreApplication::setOrganizationName("University");
+    QCoreApplication::setApplicationName("PasswordManager");
 
     MainWindow window;
     window.show();
