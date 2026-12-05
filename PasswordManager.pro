@@ -12,12 +12,15 @@ TEMPLATE = app
 SOURCES += \
     main.cpp \
     mainwindow.cpp \
-    credential_delegate.cpp
+    credential_delegate.cpp \
+    drawingcanvas.cpp
 
 HEADERS += \
     mainwindow.h \
     widgets.h \
-    credential_delegate.h
+    credential_delegate.h \
+    drawingcanvas.h \
+    drawingshape.h
 
 # Default rules for deployment.
 qnx: target.path = /tmp/$${TARGET}/bin
