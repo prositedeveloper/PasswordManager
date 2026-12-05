@@ -55,6 +55,20 @@ if(BUILD_SCREENSHOT_TOOL)
     )
 endif()
 
+option(BUILD_DATABASE_POPULATOR "Build the local test-data database populator" OFF)
+if(BUILD_DATABASE_POPULATOR)
+    add_executable(PopulateDatabase
+        tools/PopulateDatabase.cpp
+        src/CryptoService.cpp
+        src/PasswordRepository.cpp
+    )
+    target_include_directories(PopulateDatabase PRIVATE src)
+    target_link_libraries(PopulateDatabase PRIVATE
+        Qt6::Core
+        Qt6::Sql
+    )
+endif()
+
 include(GNUInstallDirs)
 install(TARGETS PasswordManager RUNTIME DESTINATION .)
 
