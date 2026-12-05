@@ -25,6 +25,12 @@ class QEvent;
 class QLabel;
 class QGraphicsOpacityEffect;
 class QSequentialAnimationGroup;
+class Lab9TextWorker;
+class QThread;
+class QProgressBar;
+class QLineEdit;
+class QPushButton;
+class QPlainTextEdit;
 
 class MainWindow : public QWidget
 {
@@ -56,12 +62,26 @@ private slots:
     void animateLab8Box();
     void runLab8Group();
     void showLab8Notification();
+    void browseLab9File();
+    void generateLab9File();
+    void startLab9Parsing();
+    void cancelLab9Parsing();
+    void showLab9Snapshot();
+    void onLab9Progress(int percent);
+    void onLab9Finished(int words, int uniqueWords, qint64 elapsedMs);
+    void onLab9Error(const QString &message);
+    void onLab9Cancelled();
 
 private:
     void setupUi();
     void setStatus(const QString &text);
     void applySearch();
     QEasingCurve selectedLab8Easing() const;
+    void setupLab9Thread();
+    void shutdownLab9Thread();
+    void setLab9Busy(bool busy);
+    void showLab9Top(const QList<QPair<QString, int>> &top,
+                     const QString &title);
 
     QPointer<QVBoxLayout> m_rootLayout;
     QPointer<QFormLayout> m_searchForm;
@@ -113,12 +133,28 @@ private:
     QPointer<QSequentialAnimationGroup> m_lab8NotificationGroup;
     QPointer<QGraphicsOpacityEffect> m_lab8NotificationOpacity;
     bool m_lab8BoxAlternate = false;
+    QThread *m_lab9Thread = nullptr;
+    QPointer<Lab9TextWorker> m_lab9Worker;
+    QPointer<QLineEdit> m_lab9PathEdit;
+    QPointer<QLineEdit> m_lab9ProbeEdit;
+    QPointer<LogButton> m_lab9BrowseButton;
+    QPointer<LogButton> m_lab9GenerateButton;
+    QPointer<LogButton> m_lab9StartButton;
+    QPointer<LogButton> m_lab9CancelButton;
+    QPointer<LogButton> m_lab9SnapshotButton;
+    QPointer<QProgressBar> m_lab9Progress;
+    QPointer<LogLabel> m_lab9Status;
+    QPointer<QPlainTextEdit> m_lab9Result;
+    bool m_lab9Running = false;
 
 protected:
     bool event(QEvent *event) override;
     bool eventFilter(QObject *watched, QEvent *event) override;
     void closeEvent(QCloseEvent *event) override;
     void resizeEvent(QResizeEvent *event) override;
+
+signals:
+    void lab9StartRequested(const QString &path);
 };
 
 #endif // MAINWINDOW_H
