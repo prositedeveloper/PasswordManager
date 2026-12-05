@@ -13,13 +13,15 @@ SOURCES += \
     main.cpp \
     mainwindow.cpp \
     credential_delegate.cpp \
-    drawingcanvas.cpp
+    drawingcanvas.cpp \
+    animationwidgets.cpp
 
 HEADERS += \
     mainwindow.h \
     widgets.h \
     credential_delegate.h \
     drawingcanvas.h \
+    animationwidgets.h \
     drawingshape.h
 
 # Default rules for deployment.
