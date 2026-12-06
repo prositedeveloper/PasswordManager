@@ -19,9 +19,6 @@ class QComboBox;
 class QCloseEvent;
 class QEvent;
 class QLabel;
-class Lab9TextWorker;
-class QThread;
-class QProgressBar;
 class QLineEdit;
 class QPushButton;
 class QPlainTextEdit;
@@ -50,15 +47,6 @@ private slots:
     void addCredential();
     void removeSelectedCredential();
     void clearCredentials();
-    void browseLab9File();
-    void generateLab9File();
-    void startLab9Parsing();
-    void cancelLab9Parsing();
-    void showLab9Snapshot();
-    void onLab9Progress(int percent);
-    void onLab9Finished(int words, int uniqueWords, qint64 elapsedMs);
-    void onLab9Error(const QString &message);
-    void onLab9Cancelled();
     void lab10ChooseRoot();
     void lab10CreateDirectory();
     void lab10Copy();
@@ -80,11 +68,6 @@ private:
     void setupUi();
     void setStatus(const QString &text);
     void applySearch();
-    void setupLab9Thread();
-    void shutdownLab9Thread();
-    void setLab9Busy(bool busy);
-    void showLab9Top(const QList<QPair<QString, int>> &top,
-                     const QString &title);
     QString lab10CurrentPath() const;
     QString lab10DataDirectory() const;
     QString lab10DefaultJsonPath() const;
@@ -130,19 +113,6 @@ private:
     bool m_searchExpands = true;
     bool m_compactLayout = true;
 
-    QThread *m_lab9Thread = nullptr;
-    QPointer<Lab9TextWorker> m_lab9Worker;
-    QPointer<QLineEdit> m_lab9PathEdit;
-    QPointer<QLineEdit> m_lab9ProbeEdit;
-    QPointer<LogButton> m_lab9BrowseButton;
-    QPointer<LogButton> m_lab9GenerateButton;
-    QPointer<LogButton> m_lab9StartButton;
-    QPointer<LogButton> m_lab9CancelButton;
-    QPointer<LogButton> m_lab9SnapshotButton;
-    QPointer<QProgressBar> m_lab9Progress;
-    QPointer<LogLabel> m_lab9Status;
-    QPointer<QPlainTextEdit> m_lab9Result;
-    bool m_lab9Running = false;
     QFileSystemModel *m_lab10Model = nullptr;
     QTreeView *m_lab10Tree = nullptr;
     QFileSystemWatcher *m_lab10Watcher = nullptr;
@@ -156,8 +126,6 @@ protected:
     void closeEvent(QCloseEvent *event) override;
     void resizeEvent(QResizeEvent *event) override;
 
-signals:
-    void lab9StartRequested(const QString &path);
 };
 
 #endif // MAINWINDOW_H

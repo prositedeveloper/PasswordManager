@@ -1,12 +1,9 @@
 #include "mainwindow.h"
 #include "credential_delegate.h"
-#include "lab9textworker.h"
 #include <QLabel>
 #include <QFile>
 #include <QFileDialog>
-#include <QFutureWatcher>
 #include <QPlainTextEdit>
-#include <QProgressBar>
 #include <QApplication>
 #include <QClipboard>
 #include <QCloseEvent>
@@ -30,7 +27,6 @@
 #include <QStringListModel>
 #include <QStandardPaths>
 #include <QTextStream>
-#include <QThread>
 #include <QAction>
 #include <QDataStream>
 #include <QFileInfo>
@@ -47,7 +43,6 @@
 #include <QSplitter>
 #include <QStorageInfo>
 #include <QTreeView>
-#include <QtConcurrent/QtConcurrentRun>
 
 namespace {
 
@@ -76,7 +71,6 @@ MainWindow::MainWindow(QWidget *parent)
     : QWidget(parent)
 {
     setupUi();
-    setupLab9Thread();
 
     m_lab10Watcher = new QFileSystemWatcher(this);
     connect(m_lab10Watcher, &QFileSystemWatcher::directoryChanged,
@@ -98,7 +92,6 @@ MainWindow::MainWindow(QWidget *parent)
 
 MainWindow::~MainWindow()
 {
-    shutdownLab9Thread();
     qDebug() << "[DESTROY] MainWindow";
 }
 
@@ -262,58 +255,6 @@ void MainWindow::setupUi()
             this, &MainWindow::demoDetaching);
     panelActions->addWidget(detachButton);
     m_rootLayout->addLayout(panelActions);
-
-    auto *lab9Row = new QHBoxLayout;
-    m_lab9PathEdit = new QLineEdit(this);
-    m_lab9PathEdit->setPlaceholderText("ЛБ9: путь к текстовому файлу");
-    m_lab9BrowseButton = new LogButton("ЛБ9: Обзор", this);
-    m_lab9GenerateButton = new LogButton("ЛБ9: Создать файл", this);
-    lab9Row->addWidget(m_lab9PathEdit.data(), 1);
-    lab9Row->addWidget(m_lab9BrowseButton.data());
-    lab9Row->addWidget(m_lab9GenerateButton.data());
-    m_rootLayout->addLayout(lab9Row);
-
-    auto *lab9Actions = new QHBoxLayout;
-    m_lab9StartButton = new LogButton("ЛБ9: Старт", this);
-    m_lab9CancelButton = new LogButton("ЛБ9: Отмена", this);
-    m_lab9SnapshotButton = new LogButton("ЛБ9: Топ-слов", this);
-    lab9Actions->addWidget(m_lab9StartButton.data());
-    lab9Actions->addWidget(m_lab9CancelButton.data());
-    lab9Actions->addWidget(m_lab9SnapshotButton.data());
-    lab9Actions->addStretch();
-    m_rootLayout->addLayout(lab9Actions);
-
-    m_lab9Progress = new QProgressBar(this);
-    m_lab9Progress->setRange(0, 100);
-    m_rootLayout->addWidget(m_lab9Progress.data());
-
-    m_lab9ProbeEdit = new QLineEdit(this);
-    m_lab9ProbeEdit->setPlaceholderText(
-        "Проверка отзывчивости интерфейса во время ЛБ9");
-    m_rootLayout->addWidget(m_lab9ProbeEdit.data());
-
-    m_lab9Status = new LogLabel("ЛБ9: поток готов", this);
-    m_lab9Status->setWordWrap(true);
-    m_rootLayout->addWidget(m_lab9Status.data());
-
-    m_lab9Result = new QPlainTextEdit(this);
-    m_lab9Result->setReadOnly(true);
-    m_lab9Result->setMaximumHeight(150);
-    m_lab9Result->setPlaceholderText("Результаты частотного анализа появятся здесь");
-    m_rootLayout->addWidget(m_lab9Result.data());
-
-    connect(m_lab9BrowseButton.data(), &QPushButton::clicked,
-            this, &MainWindow::browseLab9File);
-    connect(m_lab9GenerateButton.data(), &QPushButton::clicked,
-            this, &MainWindow::generateLab9File);
-    connect(m_lab9StartButton.data(), &QPushButton::clicked,
-            this, &MainWindow::startLab9Parsing);
-    connect(m_lab9CancelButton.data(), &QPushButton::clicked,
-            this, &MainWindow::cancelLab9Parsing);
-    connect(m_lab9SnapshotButton.data(), &QPushButton::clicked,
-            this, &MainWindow::showLab9Snapshot);
-
-    setLab9Busy(false);
 
     auto *lab10Title = new LogLabel("Лабораторная №10: файловый менеджер", this);
     m_rootLayout->addWidget(lab10Title);
@@ -489,7 +430,6 @@ void MainWindow::closeEvent(QCloseEvent *event)
         QMessageBox::Yes | QMessageBox::No,
         QMessageBox::No);
     if (answer == QMessageBox::Yes) {
-        shutdownLab9Thread();
         QString error;
         if (!lab10SaveCredentialsJson(lab10DefaultJsonPath(), &error))
             lab10Log("[ЛБ10] Автосохранение не выполнено: " + error);
@@ -505,196 +445,6 @@ void MainWindow::setStatus(const QString &text)
     if (!m_status.isNull()) {
         m_status->setText(text);
     }
-}
-
-void MainWindow::setupLab9Thread()
-{
-    m_lab9Thread = new QThread(this);
-    m_lab9Worker = new Lab9TextWorker();
-    m_lab9Worker->moveToThread(m_lab9Thread);
-
-    connect(m_lab9Thread, &QThread::finished,
-            m_lab9Worker.data(), &QObject::deleteLater);
-    connect(this, &MainWindow::lab9StartRequested,
-            m_lab9Worker.data(), &Lab9TextWorker::parseFile);
-    connect(m_lab9Worker.data(), &Lab9TextWorker::progressChanged,
-            this, &MainWindow::onLab9Progress, Qt::QueuedConnection);
-    connect(m_lab9Worker.data(), &Lab9TextWorker::parsingFinished,
-            this, &MainWindow::onLab9Finished, Qt::QueuedConnection);
-    connect(m_lab9Worker.data(), &Lab9TextWorker::parsingError,
-            this, &MainWindow::onLab9Error, Qt::QueuedConnection);
-    connect(m_lab9Worker.data(), &Lab9TextWorker::parsingCancelled,
-            this, &MainWindow::onLab9Cancelled, Qt::QueuedConnection);
-
-    m_lab9Thread->start();
-    qDebug() << "[LAB9-GUI] worker thread started:" << m_lab9Thread;
-}
-
-void MainWindow::shutdownLab9Thread()
-{
-    if (!m_lab9Thread)
-        return;
-    if (m_lab9Thread->isRunning()) {
-        qDebug() << "[LAB9-SHUTDOWN] cancel -> quit -> wait";
-        if (!m_lab9Worker.isNull())
-            m_lab9Worker->cancel();
-        m_lab9Thread->quit();
-        if (!m_lab9Thread->wait(5000)) {
-            qWarning() << "[LAB9-SHUTDOWN] wait timeout, terminate";
-            m_lab9Thread->terminate();
-            m_lab9Thread->wait();
-        }
-    }
-    m_lab9Thread = nullptr;
-}
-
-void MainWindow::setLab9Busy(bool busy)
-{
-    m_lab9Running = busy;
-    if (!m_lab9StartButton.isNull())
-        m_lab9StartButton->setEnabled(!busy);
-    if (!m_lab9BrowseButton.isNull())
-        m_lab9BrowseButton->setEnabled(!busy);
-    if (!m_lab9GenerateButton.isNull())
-        m_lab9GenerateButton->setEnabled(!busy);
-    if (!m_lab9CancelButton.isNull())
-        m_lab9CancelButton->setEnabled(busy);
-    if (!m_lab9SnapshotButton.isNull())
-        m_lab9SnapshotButton->setEnabled(busy);
-}
-
-void MainWindow::browseLab9File()
-{
-    const QString path = QFileDialog::getOpenFileName(
-        this, "Выберите текстовый файл", QString(),
-        "Текстовые файлы (*.txt *.log *.csv);;Все файлы (*)");
-    if (!path.isEmpty() && !m_lab9PathEdit.isNull())
-        m_lab9PathEdit->setText(path);
-}
-
-void MainWindow::generateLab9File()
-{
-    const QString path =
-        QDir(QStandardPaths::writableLocation(QStandardPaths::TempLocation))
-            .filePath("password_manager_lab9.txt");
-    if (!m_lab9PathEdit.isNull())
-        m_lab9PathEdit->setText(path);
-    if (!m_lab9GenerateButton.isNull())
-        m_lab9GenerateButton->setEnabled(false);
-    qDebug() << "[LAB9-GEN] generating through QtConcurrent";
-
-    auto *watcher = new QFutureWatcher<QString>(this);
-    connect(watcher, &QFutureWatcher<QString>::finished, this,
-            [this, watcher]() {
-                setStatus(watcher->result());
-                if (!m_lab9Status.isNull())
-                    m_lab9Status->setText(watcher->result());
-                watcher->deleteLater();
-                if (!m_lab9GenerateButton.isNull())
-                    m_lab9GenerateButton->setEnabled(!m_lab9Running);
-            });
-    watcher->setFuture(QtConcurrent::run([path]() -> QString {
-        QFile file(path);
-        if (!file.open(QIODevice::WriteOnly | QIODevice::Truncate | QIODevice::Text))
-            return "[LAB9-GEN] error: " + file.errorString();
-        QTextStream out(&file);
-        const char *words[] = {"пароль", "почта", "логин", "сервис",
-                               "vault", "token", "secure", "manager"};
-        for (int i = 0; i < 300000; ++i)
-            out << i << ' ' << words[i % 8] << ' '
-                << words[(i * 5) % 8] << " PasswordManager test line\n";
-        out.flush();
-        return QString("[LAB9-GEN] готово: %1 (%2 МБ)")
-            .arg(path)
-            .arg(file.size() / 1024.0 / 1024.0, 0, 'f', 1);
-    }));
-}
-
-void MainWindow::startLab9Parsing()
-{
-    if (m_lab9Running || m_lab9Worker.isNull())
-        return;
-    if (m_lab9PathEdit.isNull())
-        return;
-    const QString path = m_lab9PathEdit->text().trimmed();
-    if (path.isEmpty()) {
-        if (!m_lab9Status.isNull())
-            m_lab9Status->setText("ЛБ9: выберите файл или создайте тестовый.");
-        return;
-    }
-    setLab9Busy(true);
-    if (!m_lab9Progress.isNull())
-        m_lab9Progress->setValue(0);
-    if (!m_lab9Result.isNull())
-        m_lab9Result->clear();
-    if (!m_lab9Status.isNull())
-        m_lab9Status->setText("ЛБ9: анализ запущен в отдельном потоке.");
-    emit lab9StartRequested(path);
-}
-
-void MainWindow::cancelLab9Parsing()
-{
-    if (m_lab9Worker.isNull())
-        return;
-    m_lab9Worker->cancel();
-    if (!m_lab9Status.isNull())
-        m_lab9Status->setText("ЛБ9: запрошена отмена.");
-}
-
-void MainWindow::showLab9Snapshot()
-{
-    if (m_lab9Worker.isNull())
-        return;
-    const auto top = m_lab9Worker->snapshot(10);
-    QString text = "ЛБ9: частичный снимок под QMutex (топ-10)\n";
-    for (const auto &pair : top)
-        text += QString("%1 - %2\n").arg(pair.first).arg(pair.second);
-    if (!m_lab9Result.isNull())
-        m_lab9Result->setPlainText(text);
-    qDebug() << "[LAB9-GUI] snapshot received";
-}
-
-void MainWindow::onLab9Progress(int percent)
-{
-    if (!m_lab9Progress.isNull())
-        m_lab9Progress->setValue(percent);
-    if (!m_lab9Status.isNull())
-        m_lab9Status->setText(QString("ЛБ9: анализ: %1%").arg(percent));
-    qDebug() << "[LAB9-GUI] progress" << percent
-             << "in" << QThread::currentThread();
-}
-
-void MainWindow::onLab9Finished(int words, int uniqueWords, qint64 elapsedMs)
-{
-    setLab9Busy(false);
-    if (!m_lab9Progress.isNull())
-        m_lab9Progress->setValue(100);
-    if (!m_lab9Worker.isNull())
-        showLab9Snapshot();
-    const QString message =
-        QString("ЛБ9 готово: слов %1, уникальных %2, время %3 мс")
-            .arg(words).arg(uniqueWords).arg(elapsedMs);
-    if (!m_lab9Status.isNull())
-        m_lab9Status->setText(message);
-    qDebug() << "[LAB9-GUI]" << message;
-}
-
-void MainWindow::onLab9Error(const QString &message)
-{
-    setLab9Busy(false);
-    if (!m_lab9Progress.isNull())
-        m_lab9Progress->setValue(0);
-    if (!m_lab9Status.isNull())
-        m_lab9Status->setText("ЛБ9: ошибка: " + message);
-    QMessageBox::warning(this, "ЛБ9: ошибка файла", message);
-}
-
-void MainWindow::onLab9Cancelled()
-{
-    setLab9Busy(false);
-    if (!m_lab9Status.isNull())
-        m_lab9Status->setText("ЛБ9: анализ отменён пользователем.");
-    qDebug() << "[LAB9-GUI] parsing cancelled";
 }
 
 void MainWindow::applySearch()

@@ -1,4 +1,4 @@
-QT += widgets concurrent
+QT += widgets
 CONFIG += c++17
 CONFIG -= app_bundle
 
@@ -12,14 +12,12 @@ TEMPLATE = app
 SOURCES += \
     main.cpp \
     mainwindow.cpp \
-    credential_delegate.cpp \
-    lab9textworker.cpp
+    credential_delegate.cpp
 
 HEADERS += \
     mainwindow.h \
     widgets.h \
-    credential_delegate.h \
-    lab9textworker.h
+    credential_delegate.h
 
 # Default rules for deployment.
 qnx: target.path = /tmp/$${TARGET}/bin
