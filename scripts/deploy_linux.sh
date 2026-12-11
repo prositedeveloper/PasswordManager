@@ -21,11 +21,11 @@ mkdir -p "$destination/lib" "$destination/plugins"
 cp -f "$source_executable" "$destination/PasswordManager"
 chmod +x "$destination/PasswordManager"
 
-cp -a "$qt_lib_dir"/libQt6Core.so* "$destination/lib/"
-cp -a "$qt_lib_dir"/libQt6Gui.so* "$destination/lib/"
-cp -a "$qt_lib_dir"/libQt6Network.so* "$destination/lib/"
-cp -a "$qt_lib_dir"/libQt6Sql.so* "$destination/lib/"
-cp -a "$qt_lib_dir"/libQt6Widgets.so* "$destination/lib/"
+cp -L "$qt_lib_dir"/libQt6Core.so* "$destination/lib/"
+cp -L "$qt_lib_dir"/libQt6Gui.so* "$destination/lib/"
+cp -L "$qt_lib_dir"/libQt6Network.so* "$destination/lib/"
+cp -L "$qt_lib_dir"/libQt6Sql.so* "$destination/lib/"
+cp -L "$qt_lib_dir"/libQt6Widgets.so* "$destination/lib/"
 
 for plugin in generic iconengines imageformats networkinformation platforms sqldrivers styles tls; do
     if [[ -d "$qt_plugin_dir/$plugin" ]]; then
