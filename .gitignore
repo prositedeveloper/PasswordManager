@@ -1,0 +1,10 @@
+/build/
+/CMakeFiles/
+/CMakeCache.txt
+/Testing/
+*.user
+*.autosave
+*.log
+*.tmp
+.DS_Store
+Thumbs.db
