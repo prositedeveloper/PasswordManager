@@ -130,7 +130,7 @@ void MainWindow::setupUi() {
     const QString accent = m_settings.value(kThemeKey, "#22d3ee").toString();
     setStyleSheet(QString(R"(
         QMainWindow, QDialog { background: #0b1220; color: #dbe7f4; }
-        QWidget { color: #dbe7f4; font-family: "Segoe UI"; font-size: 10pt; }
+        QWidget { color: #dbe7f4; font-family: "Arial", "Segoe UI", "Noto Sans", "DejaVu Sans", sans-serif; font-size: 10pt; }
         #sidebar { background: #101a2a; border-right: 1px solid #223047; }
         #brand { color: %1; font-size: 24pt; font-weight: 800; letter-spacing: 4px; }
         #subtitle, #footer { color: #71849d; font-size: 9pt; }
