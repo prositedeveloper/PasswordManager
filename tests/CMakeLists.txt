@@ -17,6 +17,23 @@ target_link_libraries(CryptoServiceTest PRIVATE
 )
 add_test(NAME CryptoServiceTest COMMAND CryptoServiceTest)
 
+add_executable(PasswordStrengthWidgetTest
+    PasswordStrengthWidgetTest.cpp
+    ../src/PasswordStrengthWidget.cpp
+)
+set_target_properties(PasswordStrengthWidgetTest PROPERTIES WIN32_EXECUTABLE OFF)
+target_include_directories(PasswordStrengthWidgetTest PRIVATE ../src)
+target_link_libraries(PasswordStrengthWidgetTest PRIVATE
+    Qt6::Core
+    Qt6::Gui
+    Qt6::Widgets
+    Qt6::Test
+)
+add_test(NAME PasswordStrengthWidgetTest COMMAND PasswordStrengthWidgetTest)
+set_tests_properties(PasswordStrengthWidgetTest PROPERTIES
+    ENVIRONMENT "QT_QPA_PLATFORM=offscreen"
+)
+
 add_executable(PasswordRepositoryTest PasswordRepositoryTest.cpp ../src/PasswordRepository.cpp)
 set_target_properties(PasswordRepositoryTest PROPERTIES WIN32_EXECUTABLE OFF)
 target_include_directories(PasswordRepositoryTest PRIVATE ../src)

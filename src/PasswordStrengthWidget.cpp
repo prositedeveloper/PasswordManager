@@ -19,6 +19,14 @@ void PasswordStrengthWidget::setScore(int score) {
     score = qBound(0, score, 100);
     if (m_score == score)
         return;
+    m_score = score;
+    update();
+}
+
+void PasswordStrengthWidget::animateToScore(int score) {
+    score = qBound(0, score, 100);
+    if (m_score == score)
+        return;
     m_animation.stop();
     m_animation.setStartValue(m_score);
     m_animation.setEndValue(score);
@@ -60,10 +68,11 @@ void PasswordStrengthWidget::paintEvent(QPaintEvent *) {
 
     painter.setPen(Qt::NoPen);
     painter.setBrush(QColor("#263447"));
-    painter.drawRoundedRect(bounds.adjusted(0, 10, 0, -10), 6, 6);
+    const QRect barBounds = bounds.adjusted(0, 15, 0, -10);
+    painter.drawRoundedRect(barBounds, 6, 6);
     painter.setBrush(color);
-    painter.drawRoundedRect(bounds.adjusted(0, 10, 0, -10).adjusted(
-                                0, 0, -bounds.width() * (100 - m_score) / 100, 0),
+    painter.drawRoundedRect(barBounds.adjusted(
+                                0, 0, -barBounds.width() * (100 - m_score) / 100, 0),
                             6, 6);
     painter.setPen(QColor("#dbe7f4"));
     painter.setFont(QFont("Segoe UI", 10, QFont::DemiBold));
