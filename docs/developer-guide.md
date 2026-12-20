@@ -103,7 +103,11 @@ ctest --test-dir build/windows --output-on-failure
 - `fetchJson(url)` — HTTP GET, сигналы `httpFinished/httpFailed`;
 - `sendUdp(address, port, payload)` — датаграмма, сигналы `udpSent/udpFailed`;
 - `sendTcp(address, port, payload)` — TCP-сообщение с таймаутом 3 с,
-  сигналы `tcpSent/tcpFailed`.
+  сигналы `tcpSent/tcpFailed`. Каждая отправка использует отдельный сокет,
+  поэтому повторные нажатия не конфликтуют.
+- `startTcpEchoServer()/stopTcpEchoServer()` — локальный эхо-сервер для
+  проверки TCP без внешних утилит; кнопка «Запустить эхо-сервер» на странице
+  «Сеть».
 
 ## 9. Ресурсы и тема
 

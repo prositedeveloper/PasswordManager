@@ -25,6 +25,7 @@ PasswordEntryDialog::PasswordEntryDialog(QWidget *parent)
     m_password->setEchoMode(QLineEdit::Password);
     m_url = new QLineEdit;
     m_category = new QLineEdit;
+    m_category->setPlaceholderText(tr("Например: Работа"));
     m_status = new QComboBox;
     m_status->addItems(PasswordEntry::statuses());
     m_notes = new QPlainTextEdit;

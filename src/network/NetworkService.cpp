@@ -3,6 +3,8 @@
 #include <QNetworkReply>
 #include <QTimer>
 
+#include <memory>
+
 namespace {
 // Таймаут TCP-подключения, чтобы сетевая операция не блокировала UI бесконечно.
 constexpr int TCP_TIMEOUT_MS = 3000;
@@ -10,6 +12,20 @@ constexpr int TCP_TIMEOUT_MS = 3000;
 
 NetworkService::NetworkService(QObject *parent)
     : QObject(parent) {
+    // Подключаем один раз: повторные старт/стоп не должны дублировать эхо.
+    connect(&m_tcpServer, &QTcpServer::newConnection, this, [this] {
+        while (m_tcpServer.hasPendingConnections()) {
+            auto *client = m_tcpServer.nextPendingConnection();
+            connect(client, &QTcpSocket::readyRead, client, [this, client] {
+                const QByteArray data = client->readAll();
+                client->write(data);
+                client->flush();
+                emit tcpMessageReceived(QString::fromUtf8(data));
+            });
+            connect(client, &QTcpSocket::disconnected, client,
+                    &QObject::deleteLater);
+        }
+    });
 }
 
 void NetworkService::fetchJson(const QUrl &url) {
@@ -38,29 +54,74 @@ void NetworkService::sendUdp(const QHostAddress &address, quint16 port,
 
 void NetworkService::sendTcp(const QHostAddress &address, quint16 port,
                              const QByteArray &payload) {
-    if (m_tcp.state() != QAbstractSocket::UnconnectedState) {
-        emit tcpFailed(tr("TCP-соединение уже активно"));
+    if (address.isNull() || port == 0) {
+        emit tcpFailed(tr("Некорректный TCP-адрес или порт"));
         return;
     }
 
-    connect(&m_tcp, &QTcpSocket::connected, this, [this, payload] {
-        m_tcp.write(payload);
-        m_tcp.flush();
-        emit tcpSent(tr("TCP-сообщение отправлено (%1 байт)").arg(payload.size()));
-        m_tcp.disconnectFromHost();
-    }, Qt::SingleShotConnection);
+    // Новый сокет на каждую отправку: повторные нажатия не приводят к
+    // «соединение уже активно», а state() старого сокета не влияет на новый.
+    auto *socket = new QTcpSocket(this);
+    auto finished = std::make_shared<bool>(false);
 
-    connect(&m_tcp, &QTcpSocket::errorOccurred, this, [this] {
-        emit tcpFailed(m_tcp.errorString());
-    }, Qt::SingleShotConnection);
+    connect(socket, &QTcpSocket::connected, this,
+            [this, socket, payload, finished] {
+                if (*finished)
+                    return;
+                *finished = true;
+                socket->write(payload);
+                socket->flush();
+                emit tcpSent(tr("TCP-сообщение отправлено (%1 байт)")
+                                 .arg(payload.size()));
+                socket->disconnectFromHost();
+            });
 
-    QTimer::singleShot(TCP_TIMEOUT_MS, this, [this] {
-        if (m_tcp.state() != QAbstractSocket::UnconnectedState &&
-            m_tcp.state() != QAbstractSocket::ConnectedState) {
-            emit tcpFailed(tr("Таймаут TCP-подключения"));
-            m_tcp.abort();
-        }
+    connect(socket, &QTcpSocket::errorOccurred, this,
+            [this, socket, finished](QAbstractSocket::SocketError) {
+                if (*finished)
+                    return;
+                *finished = true;
+                emit tcpFailed(socket->errorString());
+                socket->deleteLater();
+            });
+
+    connect(socket, &QTcpSocket::disconnected, socket, [socket] {
+        socket->deleteLater();
     });
 
-    m_tcp.connectToHost(address, port);
+    QTimer::singleShot(TCP_TIMEOUT_MS, this, [this, socket, finished] {
+        if (*finished)
+            return;
+        *finished = true;
+        emit tcpFailed(tr("Таймаут TCP-подключения"));
+        socket->abort();
+        socket->deleteLater();
+    });
+
+    socket->connectToHost(address, port);
+}
+
+bool NetworkService::startTcpEchoServer(const QHostAddress &address, quint16 port) {
+    if (m_tcpServer.isListening())
+        return true;
+
+    if (!m_tcpServer.listen(address, port)) {
+        emit tcpFailed(m_tcpServer.errorString());
+        return false;
+    }
+
+    emit tcpServerStateChanged(
+        tr("TCP-эхо-сервер запущен на %1:%2").arg(address.toString()).arg(port));
+    return true;
+}
+
+void NetworkService::stopTcpEchoServer() {
+    if (!m_tcpServer.isListening())
+        return;
+    m_tcpServer.close();
+    emit tcpServerStateChanged(tr("TCP-эхо-сервер остановлен"));
+}
+
+bool NetworkService::isTcpEchoServerRunning() const {
+    return m_tcpServer.isListening();
 }

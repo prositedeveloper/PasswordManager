@@ -3,6 +3,7 @@
 #include <QHostAddress>
 #include <QNetworkAccessManager>
 #include <QObject>
+#include <QTcpServer>
 #include <QTcpSocket>
 #include <QUdpSocket>
 
@@ -17,16 +18,17 @@
  *     - UDP через QUdpSocket (отправка датаграмм);
  *     - TCP через QTcpSocket (отправка сообщения по установленному соединению).
  *
+ * TCP:
+ *   Каждая отправка создаёт собственный QTcpSocket. Повторные нажатия не
+ *   конфликтуют друг с другом, а сокет удаляется после завершения.
+ *   Дополнительно доступен локальный эхо-сервер для проверки отправки
+ *   без внешних утилит.
+ *
  * Асинхронность:
  *   Все методы не блокируют вызывающий поток. Результат сообщается
  *   через сигналы httpFinished/httpFailed, udpSent/udpFailed и
  *   tcpSent/tcpFailed.
- *
- * Потокобезопасность:
- *   Экземпляр должен создаваться и использоваться в одном потоке
- *   (обычно в UI-потоке).
  */
-
 class NetworkService : public QObject {
     Q_OBJECT
 
@@ -37,6 +39,11 @@ public:
     void sendUdp(const QHostAddress &address, quint16 port, const QByteArray &payload);
     void sendTcp(const QHostAddress &address, quint16 port, const QByteArray &payload);
 
+    /** Запускает локальный TCP-эхо-сервер; возвращает false при ошибке. */
+    bool startTcpEchoServer(const QHostAddress &address, quint16 port);
+    void stopTcpEchoServer();
+    bool isTcpEchoServerRunning() const;
+
 signals:
     void httpFinished(const QByteArray &data);
     void httpFailed(const QString &message);
@@ -44,9 +51,11 @@ signals:
     void udpFailed(const QString &message);
     void tcpSent(const QString &message);
     void tcpFailed(const QString &message);
+    void tcpServerStateChanged(const QString &message);
+    void tcpMessageReceived(const QString &message);
 
 private:
     QNetworkAccessManager m_http;
     QUdpSocket m_udp;
-    QTcpSocket m_tcp;
+    QTcpServer m_tcpServer;
 };

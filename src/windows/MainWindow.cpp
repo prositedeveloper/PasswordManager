@@ -283,14 +283,24 @@ QWidget *MainWindow::createPasswordsPage() {
     title->setObjectName("pageTitle");
     layout->addWidget(title);
 
-    auto *toolbar = new QHBoxLayout;
+    auto *filterRow = new QHBoxLayout;
     m_search = new QLineEdit;
     m_search->setPlaceholderText(tr("Поиск (Ctrl+F): название, логин, сайт..."));
     m_categoryFilter = new QComboBox;
+    m_categoryFilter->setMinimumWidth(160);
     m_categoryFilter->addItem(tr("Все категории"), QString());
     m_statusFilter = new QComboBox;
+    m_statusFilter->setMinimumWidth(140);
     m_statusFilter->addItem(tr("Все статусы"), QString());
     m_statusFilter->addItems(PasswordEntry::statuses());
+    filterRow->addWidget(m_search, 1);
+    filterRow->addWidget(new QLabel(tr("Категория:")));
+    filterRow->addWidget(m_categoryFilter);
+    filterRow->addWidget(new QLabel(tr("Статус:")));
+    filterRow->addWidget(m_statusFilter);
+    layout->addLayout(filterRow);
+
+    auto *toolbar = new QHBoxLayout;
 
     auto *addButton = new QPushButton(tr("+ Добавить"));
     auto *editButton = new QPushButton(tr("Изменить"));
@@ -315,8 +325,17 @@ QWidget *MainWindow::createPasswordsPage() {
     m_table->setAlternatingRowColors(true);
     m_table->setSortingEnabled(true);
     m_table->sortByColumn(PasswordModel::Updated, Qt::DescendingOrder);
-    m_table->horizontalHeader()->setStretchLastSection(true);
     m_table->setColumnHidden(PasswordModel::Password, false);
+    // Явные ширины: категория и статус не должны обрезаться при 7 столбцах.
+    m_table->horizontalHeader()->setStretchLastSection(false);
+    m_table->horizontalHeader()->setSectionResizeMode(PasswordModel::Title,
+                                                      QHeaderView::Stretch);
+    m_table->setColumnWidth(PasswordModel::Username, 140);
+    m_table->setColumnWidth(PasswordModel::Password, 110);
+    m_table->setColumnWidth(PasswordModel::Url, 170);
+    m_table->setColumnWidth(PasswordModel::Category, 160);
+    m_table->setColumnWidth(PasswordModel::Status, 120);
+    m_table->setColumnWidth(PasswordModel::Updated, 140);
     layout->addWidget(m_table);
 
     auto *actions = new QHBoxLayout;
@@ -391,10 +410,13 @@ QWidget *MainWindow::createNetworkPage() {
     m_tcpPort = new QLineEdit(QStringLiteral("5556"));
     m_tcpPayload = new QLineEdit(tr("Vault TCP ping"));
     auto *tcpButton = new QPushButton(tr("Отправить"));
+    m_tcpServerButton = new QPushButton(tr("Запустить эхо-сервер"));
+    m_tcpServerButton->setObjectName("secondary");
     tcpLayout->addWidget(m_tcpAddress);
     tcpLayout->addWidget(m_tcpPort);
     tcpLayout->addWidget(m_tcpPayload, 1);
     tcpLayout->addWidget(tcpButton);
+    tcpLayout->addWidget(m_tcpServerButton);
 
     auto *output = new QPlainTextEdit;
     output->setReadOnly(true);
@@ -409,6 +431,8 @@ QWidget *MainWindow::createNetworkPage() {
     connect(httpButton, &QPushButton::clicked, this, &MainWindow::performHttpRequest);
     connect(udpButton, &QPushButton::clicked, this, &MainWindow::sendUdpPacket);
     connect(tcpButton, &QPushButton::clicked, this, &MainWindow::sendTcpPacket);
+    connect(m_tcpServerButton, &QPushButton::clicked,
+            this, &MainWindow::toggleTcpEchoServer);
     connect(m_network, &NetworkService::httpFinished, this, [output](const QByteArray &data) {
         output->setPlainText(QString::fromUtf8(data));
     });
@@ -427,6 +451,14 @@ QWidget *MainWindow::createNetworkPage() {
     connect(m_network, &NetworkService::tcpFailed, this, [output](const QString &message) {
         output->appendPlainText(tr("TCP ошибка: %1").arg(message));
     });
+    connect(m_network, &NetworkService::tcpServerStateChanged, this,
+            [output](const QString &message) {
+                output->appendPlainText(message);
+            });
+    connect(m_network, &NetworkService::tcpMessageReceived, this,
+            [output](const QString &message) {
+                output->appendPlainText(tr("TCP эхо: %1").arg(message));
+            });
     return page;
 }
 
@@ -683,6 +715,29 @@ void MainWindow::sendTcpPacket() {
     m_network->sendTcp(QHostAddress(m_tcpAddress->text()), port,
                        m_tcpPayload->text().toUtf8());
     LogService::info(tr("TCP-подключение к %1:%2").arg(m_tcpAddress->text()).arg(port));
+}
+
+void MainWindow::toggleTcpEchoServer() {
+    bool ok = false;
+    const quint16 port = m_tcpPort->text().toUShort(&ok);
+    if (!ok) {
+        showError(tr("Некорректный TCP-порт"));
+        return;
+    }
+
+    const QHostAddress address = QHostAddress(m_tcpAddress->text());
+    if (m_network->isTcpEchoServerRunning()) {
+        m_network->stopTcpEchoServer();
+        m_tcpServerButton->setText(tr("Запустить эхо-сервер"));
+        LogService::info(tr("TCP-эхо-сервер остановлен"));
+        return;
+    }
+
+    if (m_network->startTcpEchoServer(address, port)) {
+        m_tcpServerButton->setText(tr("Остановить эхо-сервер"));
+        LogService::info(tr("TCP-эхо-сервер запущен на %1:%2")
+                             .arg(address.toString()).arg(port));
+    }
 }
 
 void MainWindow::saveSettings() {

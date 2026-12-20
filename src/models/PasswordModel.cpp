@@ -34,8 +34,8 @@ QVariant PasswordModel::data(const QModelIndex &index, int role) const {
     case Username: return entry.username;
     case Password: return QString(entry.password.size(), QLatin1Char('*'));
     case Url: return entry.url;
-    case Category: return entry.category;
-    case Status: return entry.status;
+    case Category: return entry.category.isEmpty() ? tr("Без категории") : entry.category;
+    case Status: return entry.status.isEmpty() ? tr("Активен") : entry.status;
     case Updated: return entry.updatedAt.toLocalTime().toString(QStringLiteral("dd.MM.yyyy HH:mm"));
     default: return {};
     }

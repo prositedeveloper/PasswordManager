@@ -10,6 +10,7 @@
 #include <QLabel>
 #include <QLineEdit>
 #include <QMainWindow>
+#include <QPushButton>
 #include <QSettings>
 #include <QStackedWidget>
 #include <QTableView>
@@ -52,6 +53,7 @@ private slots:
     void performHttpRequest();
     void sendUdpPacket();
     void sendTcpPacket();
+    void toggleTcpEchoServer();
     void saveSettings();
     void saveAll();
     void autosave();
@@ -90,6 +92,7 @@ private:
     QLineEdit *m_tcpAddress = nullptr;
     QLineEdit *m_tcpPort = nullptr;
     QLineEdit *m_tcpPayload = nullptr;
+    QPushButton *m_tcpServerButton = nullptr;
     QLineEdit *m_themeColor = nullptr;
     NetworkService *m_network = nullptr;
     QTimer *m_autosaveTimer = nullptr;
