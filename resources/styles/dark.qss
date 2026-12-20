@@ -12,6 +12,13 @@ QLineEdit, QPlainTextEdit, QSpinBox, QComboBox {
     background:#111d2e; border:1px solid #293b55; border-radius:8px;
     padding:8px; selection-background-color:%1;
 }
+QComboBox { color:#ffffff; }
+QComboBox QAbstractItemView {
+    background:#111d2e; color:#ffffff; border:1px solid #293b55;
+    selection-background-color:%1; selection-color:#07111f; padding:6px;
+}
+QComboBox QAbstractItemView::item { min-height:24px; color:#ffffff; }
+QComboBox QAbstractItemView::item:selected { background:%1; color:#07111f; }
 QPushButton { background:%1; color:#07111f; border:none; border-radius:8px;
               padding:9px 16px; font-weight:700; }
 QPushButton:hover { background:#67e8f9; }

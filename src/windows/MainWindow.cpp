@@ -294,9 +294,7 @@ QWidget *MainWindow::createPasswordsPage() {
     m_statusFilter->addItem(tr("Все статусы"), QString());
     m_statusFilter->addItems(PasswordEntry::statuses());
     filterRow->addWidget(m_search, 1);
-    filterRow->addWidget(new QLabel(tr("Категория:")));
     filterRow->addWidget(m_categoryFilter);
-    filterRow->addWidget(new QLabel(tr("Статус:")));
     filterRow->addWidget(m_statusFilter);
     layout->addLayout(filterRow);
 
