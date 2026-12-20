@@ -1,36 +1,49 @@
 QT += core gui widgets sql network concurrent
 
-CONFIG += c++20
+CONFIG += c++17
 CONFIG -= app_bundle
 
 TARGET = PasswordManager
 TEMPLATE = app
 
-INCLUDEPATH += src
+INCLUDEPATH += src \
+    src/core \
+    src/models \
+    src/widgets \
+    src/windows \
+    src/storage \
+    src/network \
+    src/api
 
 SOURCES += \
     src/main.cpp \
-    src/MainWindow.cpp \
-    src/PasswordModel.cpp \
-    src/PasswordRepository.cpp \
-    src/PasswordEntryDialog.cpp \
-    src/PasswordStrengthWidget.cpp \
-    src/PasswordGenerator.cpp \
-    src/CryptoService.cpp \
-    src/ImportExportService.cpp \
-    src/NetworkService.cpp
+    src/windows/MainWindow.cpp \
+    src/models/PasswordModel.cpp \
+    src/storage/PasswordRepository.cpp \
+    src/windows/PasswordEntryDialog.cpp \
+    src/widgets/PasswordStrengthWidget.cpp \
+    src/core/PasswordGenerator.cpp \
+    src/core/CryptoService.cpp \
+    src/core/LogService.cpp \
+    src/core/ReminderService.cpp \
+    src/api/ImportExportService.cpp \
+    src/network/NetworkService.cpp
 
 HEADERS += \
-    src/PasswordEntry.h \
-    src/MainWindow.h \
-    src/PasswordModel.h \
-    src/PasswordRepository.h \
-    src/PasswordEntryDialog.h \
-    src/PasswordStrengthWidget.h \
-    src/PasswordGenerator.h \
-    src/CryptoService.h \
-    src/ImportExportService.h \
-    src/NetworkService.h
+    src/models/PasswordEntry.h \
+    src/windows/MainWindow.h \
+    src/models/PasswordModel.h \
+    src/storage/PasswordRepository.h \
+    src/windows/PasswordEntryDialog.h \
+    src/widgets/PasswordStrengthWidget.h \
+    src/core/PasswordGenerator.h \
+    src/core/CryptoService.h \
+    src/core/LogService.h \
+    src/core/ReminderService.h \
+    src/api/ImportExportService.h \
+    src/network/NetworkService.h
+
+RESOURCES += resources/resources.qrc
 
 win32 {
     CONFIG += windows

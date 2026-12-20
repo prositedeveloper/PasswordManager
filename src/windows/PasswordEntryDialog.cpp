@@ -11,6 +11,7 @@
 #include <QMessageBox>
 #include <QPushButton>
 #include <QThreadPool>
+#include <QUrl>
 #include <QVBoxLayout>
 
 PasswordEntryDialog::PasswordEntryDialog(QWidget *parent)
@@ -24,6 +25,8 @@ PasswordEntryDialog::PasswordEntryDialog(QWidget *parent)
     m_password->setEchoMode(QLineEdit::Password);
     m_url = new QLineEdit;
     m_category = new QLineEdit;
+    m_status = new QComboBox;
+    m_status->addItems(PasswordEntry::statuses());
     m_notes = new QPlainTextEdit;
     m_length = new QSpinBox;
     m_length->setRange(8, 64);
@@ -54,6 +57,7 @@ PasswordEntryDialog::PasswordEntryDialog(QWidget *parent)
     form->addRow(QString(), showPassword);
     form->addRow(tr("Сайт"), m_url);
     form->addRow(tr("Категория"), m_category);
+    form->addRow(tr("Статус"), m_status);
     form->addRow(tr("Заметки"), m_notes);
 
     auto *generatorLayout = new QHBoxLayout;
@@ -65,9 +69,15 @@ PasswordEntryDialog::PasswordEntryDialog(QWidget *parent)
 
     auto *buttons = new QDialogButtonBox(QDialogButtonBox::Save | QDialogButtonBox::Cancel);
     connect(buttons, &QDialogButtonBox::accepted, this, [this] {
-        if (!entry().isValid()) {
+        const auto value = entry();
+        if (!value.isValid()) {
             QMessageBox::warning(this, tr("Проверка"),
                                  tr("Укажите название и пароль."));
+            return;
+        }
+        if (!value.url.isEmpty() && !QUrl(value.url).isValid()) {
+            QMessageBox::warning(this, tr("Проверка"),
+                                 tr("Некорректный адрес сайта."));
             return;
         }
         accept();
@@ -92,6 +102,7 @@ void PasswordEntryDialog::setEntry(const PasswordEntry &entry) {
     m_password->setText(entry.password);
     m_url->setText(entry.url);
     m_category->setText(entry.category);
+    m_status->setCurrentText(entry.status);
     m_notes->setPlainText(entry.notes);
     updateStrength();
 }
@@ -104,6 +115,7 @@ PasswordEntry PasswordEntryDialog::entry() const {
     entry.password = m_password->text();
     entry.url = m_url->text().trimmed();
     entry.category = m_category->text().trimmed();
+    entry.status = m_status->currentText();
     entry.notes = m_notes->toPlainText().trimmed();
     const auto now = QDateTime::currentDateTimeUtc();
     entry.createdAt = m_id < 0 ? now : m_createdAt;

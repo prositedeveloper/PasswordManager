@@ -1,0 +1,8 @@
+<RCC>
+    <qresource prefix="/">
+        <file alias="icons/app.svg">icons/app.svg</file>
+        <file alias="images/banner.svg">images/banner.svg</file>
+        <file alias="styles/dark.qss">styles/dark.qss</file>
+        <file alias="translations/vault_ru.ts">translations/vault_ru.ts</file>
+    </qresource>
+</RCC>

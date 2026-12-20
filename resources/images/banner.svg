@@ -1,0 +1,11 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="480" height="120" viewBox="0 0 480 120">
+  <defs>
+    <linearGradient id="g" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#0b1220"/>
+      <stop offset="1" stop-color="#17253a"/>
+    </linearGradient>
+  </defs>
+  <rect width="480" height="120" rx="16" fill="url(#g)"/>
+  <text x="28" y="60" fill="#22d3ee" font-family="Arial, sans-serif" font-size="38" font-weight="bold">VAULT</text>
+  <text x="28" y="92" fill="#93a4ba" font-family="Arial, sans-serif" font-size="18">Защищённый парольный сейф</text>
+</svg>

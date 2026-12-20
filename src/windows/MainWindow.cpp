@@ -1,37 +1,59 @@
 #include "MainWindow.h"
 
 #include "ImportExportService.h"
+#include "LogService.h"
 #include "PasswordEntryDialog.h"
 #include "PasswordStrengthWidget.h"
+#include "ReminderService.h"
 
+#include <QAction>
 #include <QApplication>
 #include <QClipboard>
+#include <QComboBox>
 #include <QDateTime>
 #include <QDir>
+#include <QFile>
 #include <QFileDialog>
 #include <QFormLayout>
 #include <QGroupBox>
 #include <QHBoxLayout>
 #include <QHeaderView>
+#include <QIcon>
 #include <QInputDialog>
+#include <QKeySequence>
 #include <QLabel>
+#include <QMenu>
+#include <QMenuBar>
 #include <QMessageBox>
+#include <QPlainTextEdit>
 #include <QPushButton>
 #include <QSet>
 #include <QStandardPaths>
 #include <QStatusBar>
-#include <QTimer>
-#include <QToolButton>
+#include <QStringList>
+#include <QSystemTrayIcon>
+#include <QToolBar>
 #include <QVBoxLayout>
+#include <algorithm>
 #include <array>
 
 namespace {
-constexpr auto kSaltKey = "security/salt";
-constexpr auto kVerificationKey = "security/verification";
-constexpr auto kThemeKey = "appearance/accent";
-constexpr auto kHttpKey = "network/httpUrl";
-constexpr auto kUdpAddressKey = "network/udpAddress";
-constexpr auto kUdpPortKey = "network/udpPort";
+constexpr auto SALT_KEY = "security/salt";
+constexpr auto VERIFICATION_KEY = "security/verification";
+constexpr auto THEME_KEY = "appearance/accent";
+constexpr auto HTTP_URL_KEY = "network/httpUrl";
+constexpr auto UDP_ADDRESS_KEY = "network/udpAddress";
+constexpr auto UDP_PORT_KEY = "network/udpPort";
+constexpr auto AUTOSAVE_INTERVAL_MS = 60 * 1000;      // ЛР 3: автосохранение раз в минуту
+constexpr auto REMINDER_CHECK_INTERVAL_MS = 5 * 60 * 1000; // проверка напоминаний раз в 5 минут
+constexpr auto REMINDER_STARTUP_DELAY_MS = 2000;      // первая проверка через 2 с после запуска
+constexpr int WINDOW_WIDTH = 1180;
+constexpr int WINDOW_HEIGHT = 760;
+constexpr int SIDEBAR_WIDTH = 220;
+constexpr int DEMO_STRENGTH_SCORE = 85;
+constexpr int MAX_UNLOCK_ATTEMPTS = 3;
+constexpr int MIN_MASTER_PASSWORD_LENGTH = 8;
+constexpr auto VERIFICATION_PHRASE = "Vault verification v1";
 
 QPushButton *navButton(const QString &text) {
     auto *button = new QPushButton(text);
@@ -40,12 +62,13 @@ QPushButton *navButton(const QString &text) {
     button->setObjectName("navButton");
     return button;
 }
-}
+} // namespace
 
 MainWindow::MainWindow(QWidget *parent)
     : QMainWindow(parent), m_model(new PasswordModel(this)) {
     setWindowTitle(tr("Vault — Менеджер паролей"));
-    resize(1180, 760);
+    setWindowIcon(QIcon(QStringLiteral(":/icons/app.svg")));
+    resize(WINDOW_WIDTH, WINDOW_HEIGHT);
     setupUi();
 
     if (!unlock()) {
@@ -56,15 +79,44 @@ MainWindow::MainWindow(QWidget *parent)
     const QString dataPath = QStandardPaths::writableLocation(QStandardPaths::AppDataLocation);
     QDir().mkpath(dataPath);
     m_repository = std::make_unique<PasswordRepository>(
-        QDir(dataPath).filePath("passwords.sqlite"));
+        QDir(dataPath).filePath(QStringLiteral("passwords.sqlite")));
     if (!m_repository->open()) {
         showError(tr("Не удалось открыть базу данных: %1").arg(m_repository->lastError()));
         return;
     }
     reloadEntries();
+
+    // ЛР 3: периодическое автосохранение настроек и состояния хранилища.
+    m_autosaveTimer = new QTimer(this);
+    m_autosaveTimer->setInterval(AUTOSAVE_INTERVAL_MS);
+    connect(m_autosaveTimer, &QTimer::timeout, this, &MainWindow::autosave);
+    m_autosaveTimer->start();
+
+    // ЛР 4: уведомления об устаревших паролях через системный трей.
+    if (QSystemTrayIcon::isSystemTrayAvailable()) {
+        m_tray = new QSystemTrayIcon(QIcon(QStringLiteral(":/icons/app.svg")), this);
+        m_tray->setToolTip(windowTitle());
+        m_tray->show();
+    }
+    m_reminderTimer = new QTimer(this);
+    m_reminderTimer->setInterval(REMINDER_CHECK_INTERVAL_MS);
+    connect(m_reminderTimer, &QTimer::timeout, this, &MainWindow::checkReminders);
+    m_reminderTimer->start();
+    QTimer::singleShot(REMINDER_STARTUP_DELAY_MS, this, &MainWindow::checkReminders);
+
+    LogService::info(tr("Хранилище открыто, автосохранение и напоминания запущены"));
+}
+
+void MainWindow::closeEvent(QCloseEvent *event) {
+    saveAll();
+    LogService::info(tr("Завершение работы приложения"));
+    QMainWindow::closeEvent(event);
 }
 
 void MainWindow::setupUi() {
+    createMenuBar();
+    createToolBar();
+
     auto *central = new QWidget;
     auto *mainLayout = new QHBoxLayout(central);
     mainLayout->setContentsMargins(0, 0, 0, 0);
@@ -72,7 +124,7 @@ void MainWindow::setupUi() {
 
     auto *sidebar = new QWidget;
     sidebar->setObjectName("sidebar");
-    sidebar->setFixedWidth(220);
+    sidebar->setFixedWidth(SIDEBAR_WIDTH);
     auto *sidebarLayout = new QVBoxLayout(sidebar);
     sidebarLayout->setContentsMargins(18, 24, 18, 18);
     sidebarLayout->setSpacing(8);
@@ -125,39 +177,65 @@ void MainWindow::setupUi() {
     mainLayout->addWidget(sidebar);
     mainLayout->addWidget(m_stack);
     setCentralWidget(central);
+
+    m_statusCount = new QLabel(tr("Записей: 0"));
+    statusBar()->addPermanentWidget(m_statusCount);
     statusBar()->showMessage(tr("Готово"));
 
-    const QString accent = m_settings.value(kThemeKey, "#22d3ee").toString();
-    setStyleSheet(QString(R"(
-        QMainWindow, QDialog { background: #0b1220; color: #dbe7f4; }
-        QWidget { color: #dbe7f4; font-family: "Arial", "Segoe UI", "Noto Sans", "DejaVu Sans", sans-serif; font-size: 10pt; }
-        #sidebar { background: #101a2a; border-right: 1px solid #223047; }
-        #brand { color: %1; font-size: 24pt; font-weight: 800; letter-spacing: 4px; }
-        #subtitle, #footer { color: #71849d; font-size: 9pt; }
-        #navButton { text-align:left; padding-left:14px; border:none; border-radius:8px;
-                     background: transparent; color:#93a4ba; }
-        #navButton:hover { background:#17253a; color:white; }
-        #navButton:checked { background:%1; color:#07111f; font-weight:700; }
-        QLineEdit, QPlainTextEdit, QSpinBox, QComboBox {
-            background:#111d2e; border:1px solid #293b55; border-radius:8px;
-            padding:8px; selection-background-color:%1;
-        }
-        QPushButton { background:%1; color:#07111f; border:none; border-radius:8px;
-                      padding:9px 16px; font-weight:700; }
-        QPushButton:hover { background:#67e8f9; }
-        QPushButton#secondary { background:#1c2a40; color:#dbe7f4; }
-        QTableView { background:#101a2a; alternate-background-color:#132039;
-                     gridline-color:#223047; border:1px solid #223047; border-radius:10px; }
-        QHeaderView::section { background:#17253a; color:#9fb1c7; border:none;
-                               padding:8px; }
-        QTableView::item { padding:8px; }
-        QTableView::item:selected { background:%1; color:#07111f; }
-        QLabel#pageTitle { font-size:22pt; font-weight:800; }
-        QLabel#pageSubtitle { color:#71849d; }
-        QGroupBox { border:1px solid #26364f; border-radius:10px; margin-top:12px;
-                    padding:14px; font-weight:700; }
-        QGroupBox::title { subcontrol-origin: margin; left:12px; padding:0 6px; }
-    )").arg(accent));
+    applyTheme(m_settings.value(THEME_KEY, QStringLiteral("#22d3ee")).toString());
+}
+
+void MainWindow::createMenuBar() {
+    auto *fileMenu = menuBar()->addMenu(tr("Файл"));
+    fileMenu->addAction(QIcon(QStringLiteral(":/icons/app.svg")),
+                        tr("Добавить запись"), QKeySequence::New,
+                        this, &MainWindow::addEntry);
+    fileMenu->addAction(tr("Импорт JSON/XML"), this, &MainWindow::importData);
+    fileMenu->addAction(tr("Экспорт JSON/XML"), this, &MainWindow::exportData);
+    fileMenu->addSeparator();
+    fileMenu->addAction(tr("Сохранить"), QKeySequence::Save,
+                        this, &MainWindow::saveAll);
+    fileMenu->addSeparator();
+    fileMenu->addAction(tr("Выход"), QKeySequence::Quit,
+                        this, &QWidget::close);
+
+    auto *editMenu = menuBar()->addMenu(tr("Правка"));
+    editMenu->addAction(tr("Изменить"), this, &MainWindow::editEntry);
+    editMenu->addAction(tr("Удалить"), QKeySequence::Delete,
+                        this, &MainWindow::deleteEntry);
+    editMenu->addAction(tr("Найти"), QKeySequence::Find,
+                        this, &MainWindow::focusSearch);
+
+    auto *viewMenu = menuBar()->addMenu(tr("Вид"));
+    viewMenu->addAction(tr("Обзор"), this, [this] { m_stack->setCurrentIndex(0); });
+    viewMenu->addAction(tr("Пароли"), this, [this] { m_stack->setCurrentIndex(1); });
+    viewMenu->addAction(tr("Сеть"), this, [this] { m_stack->setCurrentIndex(2); });
+    viewMenu->addAction(tr("Настройки"), this, [this] { m_stack->setCurrentIndex(3); });
+
+    auto *helpMenu = menuBar()->addMenu(tr("Справка"));
+    helpMenu->addAction(tr("О программе"), this, &MainWindow::showAbout);
+}
+
+void MainWindow::createToolBar() {
+    auto *bar = addToolBar(tr("Основные действия"));
+    bar->setObjectName("mainToolBar");
+    bar->addAction(QIcon(QStringLiteral(":/icons/app.svg")),
+                   tr("Добавить"), this, &MainWindow::addEntry);
+    bar->addAction(tr("Изменить"), this, &MainWindow::editEntry);
+    bar->addAction(tr("Удалить"), this, &MainWindow::deleteEntry);
+    bar->addSeparator();
+    bar->addAction(tr("Импорт"), this, &MainWindow::importData);
+    bar->addAction(tr("Экспорт"), this, &MainWindow::exportData);
+    bar->addSeparator();
+    bar->addAction(tr("Найти"), this, &MainWindow::focusSearch);
+}
+
+void MainWindow::applyTheme(const QString &accent) {
+    QFile file(QStringLiteral(":/styles/dark.qss"));
+    if (!file.open(QIODevice::ReadOnly | QIODevice::Text))
+        return;
+    const QString style = QString::fromUtf8(file.readAll()).arg(accent);
+    qApp->setStyleSheet(style);
 }
 
 QWidget *MainWindow::createDashboard() {
@@ -188,7 +266,7 @@ QWidget *MainWindow::createDashboard() {
     auto *security = new QGroupBox(tr("Состояние защиты"));
     auto *securityLayout = new QVBoxLayout(security);
     auto *strength = new PasswordStrengthWidget;
-    strength->animateToScore(85);
+    strength->animateToScore(DEMO_STRENGTH_SCORE);
     securityLayout->addWidget(strength);
     securityLayout->addWidget(new QLabel(tr("Данные шифруются локально с PBKDF2 и ChaCha20/HMAC.")));
     layout->addWidget(security);
@@ -207,7 +285,13 @@ QWidget *MainWindow::createPasswordsPage() {
 
     auto *toolbar = new QHBoxLayout;
     m_search = new QLineEdit;
-    m_search->setPlaceholderText(tr("Поиск по названию, логину, сайту..."));
+    m_search->setPlaceholderText(tr("Поиск (Ctrl+F): название, логин, сайт..."));
+    m_categoryFilter = new QComboBox;
+    m_categoryFilter->addItem(tr("Все категории"), QString());
+    m_statusFilter = new QComboBox;
+    m_statusFilter->addItem(tr("Все статусы"), QString());
+    m_statusFilter->addItems(PasswordEntry::statuses());
+
     auto *addButton = new QPushButton(tr("+ Добавить"));
     auto *editButton = new QPushButton(tr("Изменить"));
     editButton->setObjectName("secondary");
@@ -216,6 +300,8 @@ QWidget *MainWindow::createPasswordsPage() {
     auto *copyButton = new QPushButton(tr("Копировать пароль"));
     copyButton->setObjectName("secondary");
     toolbar->addWidget(m_search, 1);
+    toolbar->addWidget(m_categoryFilter);
+    toolbar->addWidget(m_statusFilter);
     toolbar->addWidget(addButton);
     toolbar->addWidget(editButton);
     toolbar->addWidget(deleteButton);
@@ -228,6 +314,7 @@ QWidget *MainWindow::createPasswordsPage() {
     m_table->setSelectionMode(QAbstractItemView::SingleSelection);
     m_table->setAlternatingRowColors(true);
     m_table->setSortingEnabled(true);
+    m_table->sortByColumn(PasswordModel::Updated, Qt::DescendingOrder);
     m_table->horizontalHeader()->setStretchLastSection(true);
     m_table->setColumnHidden(PasswordModel::Password, false);
     layout->addWidget(m_table);
@@ -243,6 +330,14 @@ QWidget *MainWindow::createPasswordsPage() {
     layout->addLayout(actions);
 
     connect(m_search, &QLineEdit::textChanged, m_model, &PasswordModel::setFilter);
+    connect(m_categoryFilter, QOverload<int>::of(&QComboBox::currentIndexChanged), this,
+            [this](int index) {
+                m_model->setCategoryFilter(m_categoryFilter->itemData(index).toString());
+            });
+    connect(m_statusFilter, QOverload<int>::of(&QComboBox::currentIndexChanged), this,
+            [this](int index) {
+                m_model->setStatusFilter(m_statusFilter->itemData(index).toString());
+            });
     connect(addButton, &QPushButton::clicked, this, &MainWindow::addEntry);
     connect(editButton, &QPushButton::clicked, this, &MainWindow::editEntry);
     connect(deleteButton, &QPushButton::clicked, this, &MainWindow::deleteEntry);
@@ -251,6 +346,7 @@ QWidget *MainWindow::createPasswordsPage() {
         if (!entry.password.isEmpty()) {
             QApplication::clipboard()->setText(entry.password);
             statusBar()->showMessage(tr("Пароль скопирован в буфер"), 3000);
+            LogService::info(tr("Пароль скопирован в буфер"));
         }
     });
     connect(importButton, &QPushButton::clicked, this, &MainWindow::importData);
@@ -270,16 +366,17 @@ QWidget *MainWindow::createNetworkPage() {
 
     auto *httpBox = new QGroupBox(tr("HTTP-запрос"));
     auto *httpLayout = new QHBoxLayout(httpBox);
-    m_httpUrl = new QLineEdit(m_settings.value(kHttpKey,
-        "https://jsonplaceholder.typicode.com/todos/1").toString());
+    m_httpUrl = new QLineEdit(m_settings.value(HTTP_URL_KEY,
+        QStringLiteral("https://jsonplaceholder.typicode.com/todos/1")).toString());
     auto *httpButton = new QPushButton(tr("Получить JSON"));
     httpLayout->addWidget(m_httpUrl, 1);
     httpLayout->addWidget(httpButton);
 
     auto *udpBox = new QGroupBox(tr("UDP-пакет"));
     auto *udpLayout = new QHBoxLayout(udpBox);
-    m_udpAddress = new QLineEdit(m_settings.value(kUdpAddressKey, "127.0.0.1").toString());
-    m_udpPort = new QLineEdit(m_settings.value(kUdpPortKey, "5555").toString());
+    m_udpAddress = new QLineEdit(m_settings.value(UDP_ADDRESS_KEY,
+                                                  QStringLiteral("127.0.0.1")).toString());
+    m_udpPort = new QLineEdit(m_settings.value(UDP_PORT_KEY, QStringLiteral("5555")).toString());
     m_udpPayload = new QLineEdit(tr("Vault ping"));
     auto *udpButton = new QPushButton(tr("Отправить"));
     udpLayout->addWidget(m_udpAddress);
@@ -287,17 +384,31 @@ QWidget *MainWindow::createNetworkPage() {
     udpLayout->addWidget(m_udpPayload, 1);
     udpLayout->addWidget(udpButton);
 
+    auto *tcpBox = new QGroupBox(tr("TCP-сообщение"));
+    auto *tcpLayout = new QHBoxLayout(tcpBox);
+    m_tcpAddress = new QLineEdit(m_settings.value(UDP_ADDRESS_KEY,
+                                                  QStringLiteral("127.0.0.1")).toString());
+    m_tcpPort = new QLineEdit(QStringLiteral("5556"));
+    m_tcpPayload = new QLineEdit(tr("Vault TCP ping"));
+    auto *tcpButton = new QPushButton(tr("Отправить"));
+    tcpLayout->addWidget(m_tcpAddress);
+    tcpLayout->addWidget(m_tcpPort);
+    tcpLayout->addWidget(m_tcpPayload, 1);
+    tcpLayout->addWidget(tcpButton);
+
     auto *output = new QPlainTextEdit;
     output->setReadOnly(true);
-    output->setPlaceholderText(tr("Ответы HTTP и UDP появятся здесь..."));
+    output->setPlaceholderText(tr("Ответы HTTP, UDP и TCP появятся здесь..."));
 
     layout->addWidget(httpBox);
     layout->addWidget(udpBox);
+    layout->addWidget(tcpBox);
     layout->addWidget(output, 1);
 
     m_network = new NetworkService(this);
     connect(httpButton, &QPushButton::clicked, this, &MainWindow::performHttpRequest);
     connect(udpButton, &QPushButton::clicked, this, &MainWindow::sendUdpPacket);
+    connect(tcpButton, &QPushButton::clicked, this, &MainWindow::sendTcpPacket);
     connect(m_network, &NetworkService::httpFinished, this, [output](const QByteArray &data) {
         output->setPlainText(QString::fromUtf8(data));
     });
@@ -309,6 +420,12 @@ QWidget *MainWindow::createNetworkPage() {
     });
     connect(m_network, &NetworkService::udpFailed, this, [output](const QString &message) {
         output->appendPlainText(tr("UDP ошибка: %1").arg(message));
+    });
+    connect(m_network, &NetworkService::tcpSent, this, [output](const QString &message) {
+        output->appendPlainText(message);
+    });
+    connect(m_network, &NetworkService::tcpFailed, this, [output](const QString &message) {
+        output->appendPlainText(tr("TCP ошибка: %1").arg(message));
     });
     return page;
 }
@@ -324,7 +441,8 @@ QWidget *MainWindow::createSettingsPage() {
 
     auto *form = new QGroupBox(tr("Интерфейс"));
     auto *formLayout = new QFormLayout(form);
-    m_themeColor = new QLineEdit(m_settings.value(kThemeKey, "#22d3ee").toString());
+    m_themeColor = new QLineEdit(m_settings.value(THEME_KEY,
+                                                  QStringLiteral("#22d3ee")).toString());
     formLayout->addRow(tr("Акцентный цвет"), m_themeColor);
     layout->addWidget(form);
 
@@ -332,6 +450,7 @@ QWidget *MainWindow::createSettingsPage() {
     auto *securityLayout = new QVBoxLayout(security);
     securityLayout->addWidget(new QLabel(tr("Мастер-пароль используется для шифрования всех записей.")));
     securityLayout->addWidget(new QLabel(tr("База данных: AppDataLocation/passwords.sqlite")));
+    securityLayout->addWidget(new QLabel(tr("Лог: AppDataLocation/vault.log")));
     layout->addWidget(security);
     layout->addStretch();
 
@@ -342,28 +461,30 @@ QWidget *MainWindow::createSettingsPage() {
 }
 
 bool MainWindow::unlock() {
-    QByteArray salt = QByteArray::fromBase64(m_settings.value(kSaltKey).toByteArray());
+    QByteArray salt = QByteArray::fromBase64(m_settings.value(SALT_KEY).toByteArray());
     QByteArray verification = QByteArray::fromBase64(
-        m_settings.value(kVerificationKey).toByteArray());
+        m_settings.value(VERIFICATION_KEY).toByteArray());
     if (salt.isEmpty()) {
         salt = CryptoService::createSalt();
         bool ok = false;
         const QString password = QInputDialog::getText(
             this, tr("Первый запуск"), tr("Создайте мастер-пароль:"),
             QLineEdit::Password, {}, &ok);
-        if (!ok || password.size() < 8) {
+        if (!ok || password.size() < MIN_MASTER_PASSWORD_LENGTH) {
             QMessageBox::warning(this, tr("Мастер-пароль"),
                                  tr("Пароль должен содержать не менее 8 символов."));
             return false;
         }
         m_crypto.initialize(password, salt);
-        verification = m_crypto.encrypt("Vault verification v1");
-        m_settings.setValue(kSaltKey, salt.toBase64());
-        m_settings.setValue(kVerificationKey, verification.toBase64());
+        verification = m_crypto.encrypt(QByteArray(VERIFICATION_PHRASE));
+        m_settings.setValue(SALT_KEY, salt.toBase64());
+        m_settings.setValue(VERIFICATION_KEY, verification.toBase64());
+        m_settings.sync();
+        LogService::info(tr("Создан новый мастер-пароль"));
         return true;
     }
 
-    for (int attempt = 0; attempt < 3; ++attempt) {
+    for (int attempt = 0; attempt < MAX_UNLOCK_ATTEMPTS; ++attempt) {
         bool ok = false;
         const QString password = QInputDialog::getText(
             this, tr("Разблокировка"), tr("Введите мастер-пароль:"),
@@ -371,22 +492,37 @@ bool MainWindow::unlock() {
         if (!ok)
             return false;
         m_crypto.initialize(password, salt);
-        if (m_crypto.decrypt(verification) == "Vault verification v1")
+        if (m_crypto.decrypt(verification) == QByteArray(VERIFICATION_PHRASE)) {
+            LogService::info(tr("Хранилище разблокировано"));
             return true;
+        }
         QMessageBox::warning(this, tr("Ошибка"), tr("Неверный мастер-пароль."));
+        LogService::warning(tr("Неудачная попытка разблокировки"));
     }
+    LogService::error(tr("Превышено число попыток разблокировки"));
     return false;
 }
 
 void MainWindow::reloadEntries() {
     QVector<PasswordEntry> entries;
+    int skipped = 0;
     for (auto entry : m_repository->loadAll()) {
-        entry.password = QString::fromUtf8(m_crypto.decrypt(entry.password.toLatin1()));
+        const QByteArray encrypted = entry.password.toLatin1();
+        const QByteArray plain = encrypted.isEmpty() ? QByteArray() : m_crypto.decrypt(encrypted);
+        if (!encrypted.isEmpty() && plain.isEmpty()) {
+            ++skipped; // повреждённый payload не попадает в модель
+            continue;
+        }
+        entry.password = QString::fromUtf8(plain);
         if (entry.isValid())
             entries.append(entry);
     }
     m_model->setEntries(entries);
     updateDashboard();
+    LogService::info(tr("Загружено записей: %1, пропущено повреждённых: %2")
+                         .arg(entries.size()).arg(skipped));
+    if (skipped > 0)
+        statusBar()->showMessage(tr("Пропущено повреждённых записей: %1").arg(skipped), 5000);
 }
 
 void MainWindow::updateDashboard() {
@@ -394,6 +530,7 @@ void MainWindow::updateDashboard() {
     QSet<QString> categories;
     for (const auto &entry : m_model->entries())
         categories.insert(entry.category);
+
     for (auto *label : cards) {
         if (label->objectName() == tr("Записей"))
             label->setText(QString::number(m_model->entries().size()));
@@ -402,6 +539,21 @@ void MainWindow::updateDashboard() {
         else if (label->objectName() == tr("Статус базы"))
             label->setText(tr("OK"));
     }
+
+    // Фильтр по категории: сохраняем выбранное значение при обновлении списка.
+    const QString selected = m_categoryFilter->currentData().toString();
+    QStringList values(categories.cbegin(), categories.cend());
+    std::sort(values.begin(), values.end());
+    m_categoryFilter->blockSignals(true);
+    m_categoryFilter->clear();
+    m_categoryFilter->addItem(tr("Все категории"), QString());
+    for (const auto &category : values)
+        m_categoryFilter->addItem(category, category);
+    const int index = m_categoryFilter->findData(selected);
+    m_categoryFilter->setCurrentIndex(index >= 0 ? index : 0);
+    m_categoryFilter->blockSignals(false);
+
+    m_statusCount->setText(tr("Записей: %1").arg(m_model->entries().size()));
 }
 
 void MainWindow::addEntry() {
@@ -431,6 +583,8 @@ void MainWindow::persistEntry(PasswordEntry entry) {
     entry.password = plainPassword;
     m_model->upsert(entry);
     updateDashboard();
+    LogService::info(entry.id < 0 ? tr("Добавлена запись: %1").arg(entry.title)
+                                  : tr("Обновлена запись: %1").arg(entry.title));
 }
 
 void MainWindow::deleteEntry() {
@@ -446,6 +600,7 @@ void MainWindow::deleteEntry() {
     else {
         m_model->removeAt(m_table->currentIndex().row());
         updateDashboard();
+        LogService::info(tr("Удалена запись: %1").arg(entry.title));
     }
 }
 
@@ -455,13 +610,15 @@ void MainWindow::exportData() {
     if (path.isEmpty())
         return;
     QString error;
-    const bool ok = path.endsWith(".xml", Qt::CaseInsensitive)
+    const bool ok = path.endsWith(QStringLiteral(".xml"), Qt::CaseInsensitive)
                         ? ImportExportService::exportXml(path, m_model->entries(), m_crypto, error)
                         : ImportExportService::exportJson(path, m_model->entries(), m_crypto, error);
     if (!ok)
         showError(error);
-    else
+    else {
         statusBar()->showMessage(tr("Экспорт завершён"), 3000);
+        LogService::info(tr("Экспорт в %1").arg(path));
+    }
 }
 
 void MainWindow::importData() {
@@ -471,13 +628,14 @@ void MainWindow::importData() {
         return;
     QVector<PasswordEntry> entries;
     QString error;
-    const bool ok = path.endsWith(".xml", Qt::CaseInsensitive)
+    const bool ok = path.endsWith(QStringLiteral(".xml"), Qt::CaseInsensitive)
                         ? ImportExportService::importXml(path, entries, m_crypto, error)
                         : ImportExportService::importJson(path, entries, m_crypto, error);
     if (!ok) {
         showError(error);
         return;
     }
+    int imported = 0;
     for (auto entry : entries) {
         entry.id = -1;
         entry.password = QString::fromLatin1(m_crypto.encrypt(entry.password.toUtf8()));
@@ -486,15 +644,19 @@ void MainWindow::importData() {
         else {
             entry.password = QString::fromUtf8(m_crypto.decrypt(entry.password.toLatin1()));
             m_model->upsert(entry);
+            ++imported;
         }
     }
     updateDashboard();
-    statusBar()->showMessage(tr("Импортировано записей: %1").arg(entries.size()), 3000);
+    statusBar()->showMessage(tr("Импортировано записей: %1").arg(imported), 3000);
+    LogService::info(tr("Импорт из %1: записей %2, пропущено %3")
+                         .arg(path).arg(imported).arg(entries.size() - imported));
 }
 
 void MainWindow::performHttpRequest() {
-    m_settings.setValue(kHttpKey, m_httpUrl->text());
+    m_settings.setValue(HTTP_URL_KEY, m_httpUrl->text());
     m_network->fetchJson(QUrl(m_httpUrl->text()));
+    LogService::info(tr("HTTP-запрос: %1").arg(m_httpUrl->text()));
 }
 
 void MainWindow::sendUdpPacket() {
@@ -504,19 +666,83 @@ void MainWindow::sendUdpPacket() {
         showError(tr("Некорректный UDP-порт"));
         return;
     }
-    m_settings.setValue(kUdpAddressKey, m_udpAddress->text());
-    m_settings.setValue(kUdpPortKey, m_udpPort->text());
+    m_settings.setValue(UDP_ADDRESS_KEY, m_udpAddress->text());
+    m_settings.setValue(UDP_PORT_KEY, m_udpPort->text());
     m_network->sendUdp(QHostAddress(m_udpAddress->text()), port,
                        m_udpPayload->text().toUtf8());
+    LogService::info(tr("UDP-пакет отправлен на %1:%2").arg(m_udpAddress->text()).arg(port));
+}
+
+void MainWindow::sendTcpPacket() {
+    bool ok = false;
+    const quint16 port = m_tcpPort->text().toUShort(&ok);
+    if (!ok) {
+        showError(tr("Некорректный TCP-порт"));
+        return;
+    }
+    m_network->sendTcp(QHostAddress(m_tcpAddress->text()), port,
+                       m_tcpPayload->text().toUtf8());
+    LogService::info(tr("TCP-подключение к %1:%2").arg(m_tcpAddress->text()).arg(port));
 }
 
 void MainWindow::saveSettings() {
-    m_settings.setValue(kThemeKey, m_themeColor->text());
+    m_settings.setValue(THEME_KEY, m_themeColor->text());
     m_settings.sync();
-    QMessageBox::information(this, tr("Настройки"), tr("Настройки сохранены. Перезапустите приложение для применения темы."));
+    LogService::info(tr("Настройки сохранены"));
+    QMessageBox::information(this, tr("Настройки"),
+                             tr("Настройки сохранены. Перезапустите приложение для применения темы."));
+}
+
+void MainWindow::saveAll() {
+    m_settings.sync();
+    statusBar()->showMessage(tr("Изменения сохранены"), 2000);
+    LogService::info(tr("Автосохранение: настройки синхронизированы"));
+}
+
+void MainWindow::autosave() {
+    m_settings.sync();
+    LogService::info(tr("Автосохранение: %1 записей в хранилище")
+                         .arg(m_model->entries().size()));
+}
+
+void MainWindow::checkReminders() {
+    const ReminderService service;
+    const auto reminders = service.findStale(m_model->entries());
+    if (reminders.isEmpty())
+        return;
+
+    const int oldest = std::max_element(reminders.cbegin(), reminders.cend(),
+                                        [](const auto &lhs, const auto &rhs) {
+                                            return lhs.daysOld < rhs.daysOld;
+                                        })
+                           ->daysOld;
+    const QString message =
+        tr("Паролей старше %1 дней: %2 (самый старый — %3 дней).")
+            .arg(ReminderService::DEFAULT_MAX_AGE_DAYS)
+            .arg(reminders.size())
+            .arg(oldest);
+
+    if (m_tray)
+        m_tray->showMessage(tr("Vault — напоминание"), message,
+                            QSystemTrayIcon::Information);
+    statusBar()->showMessage(message, 8000);
+    LogService::info(message);
+}
+
+void MainWindow::focusSearch() {
+    m_stack->setCurrentIndex(1);
+    m_search->setFocus();
+    m_search->selectAll();
+}
+
+void MainWindow::showAbout() {
+    QMessageBox::about(this, tr("О программе"),
+                       tr("Vault — менеджер паролей на Qt 6.\n"
+                          "Локальное шифрование, SQLite, JSON/XML и сетевые инструменты."));
 }
 
 void MainWindow::showError(const QString &message) {
     QMessageBox::critical(this, tr("Ошибка"), message);
     statusBar()->showMessage(message, 5000);
+    LogService::error(message);
 }

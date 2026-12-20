@@ -4,12 +4,15 @@
 
 ## Возможности
 
-- CRUD-записи с поиском и категориями через `QAbstractTableModel` и `QTableView`.
+- CRUD-записи с поиском, фильтрацией по категории/статусу и сортировкой столбцов через `QAbstractTableModel` и `QTableView`.
+- Меню (Файл/Правка/Вид/Справка), панель инструментов и горячие клавиши `Ctrl+N`, `Ctrl+S`, `Ctrl+F`.
+- Автосохранение раз в минуту и файловый лог `vault.log` в каталоге данных приложения.
+- Уведомления в системном трее о паролях, не обновлявшихся более 90 дней.
 - Локальное шифрование записей мастер-паролем: PBKDF2-SHA256, ChaCha20 и HMAC-SHA256.
 - Асинхронный генератор паролей в пуле потоков Qt.
 - Кастомный виджет силы пароля на `QPainter` с анимированным индикатором.
 - Импорт/экспорт зашифрованных JSON и XML.
-- HTTP-запросы через `QNetworkAccessManager` и UDP-пакеты через `QUdpSocket`.
+- HTTP-запросы через `QNetworkAccessManager`, UDP-пакеты через `QUdpSocket` и TCP-сообщения через `QTcpSocket`.
 - Настройки приложения через `QSettings`.
 - SQLite-хранилище с отдельным репозиторием данных.
 - Единый интерфейс для Windows и Linux.
@@ -18,13 +21,13 @@
 
 | Область | Технология |
 |---|---|
-| Язык | C++20 |
+| Язык | C++17 |
 | GUI | Qt 6 Widgets |
 | Model/View | QAbstractTableModel, QTableView |
 | Графика | QPainter, QPropertyAnimation |
 | Потоки | QRunnable, QThreadPool |
 | Данные | SQLite, QSqlDatabase |
-| Сеть | QNetworkAccessManager, QUdpSocket |
+| Сеть | QNetworkAccessManager, QUdpSocket, QTcpSocket |
 | Форматы | QJsonDocument, QXmlStreamReader/QXmlStreamWriter |
 | Настройки | QSettings |
 | Сборка | CMake 3.20, Ninja |
@@ -34,7 +37,7 @@
 
 - Qt 6.4 или новее.
 - CMake 3.20 или новее.
-- Компилятор C++20.
+- Компилятор C++17 или новее.
 - Ninja (рекомендуется).
 - SQLite-драйвер Qt.
 
@@ -96,18 +99,26 @@ cd dist/linux
 
 | Платформа | Сборка | Тесты | Запуск дистрибутива |
 |---|---|---|---|
-| Windows 10/11, MinGW 13.1, Qt 6.12 | ✅ | 2/2 | ✅ |
-| Debian 12, GCC 12.2, Qt 6.4 | ✅ | 2/2 | ✅ |
+| Windows 10/11, MinGW 13.1, Qt 6.12 | ✅ | 3/3 | ✅ |
+| Debian 12, GCC 12.2, Qt 6.4 | ✅ | 3/3 | ✅ |
 
 ## Структура
 
 ```text
-src/                  Основные классы приложения
-tests/                QtTest-тесты криптографии и SQLite
+src/core/             Бизнес-логика: шифрование, генератор, логирование
+src/models/           PasswordEntry, PasswordModel (Model-View)
+src/widgets/          Кастомные виджеты (QPainter)
+src/windows/          MainWindow, PasswordEntryDialog
+src/storage/          PasswordRepository (SQLite)
+src/network/          NetworkService (HTTP/UDP/TCP)
+src/api/              ImportExportService (JSON/XML)
+resources/            Иконки, изображения, стили, переводы, resources.qrc
+tests/                QtTest-тесты (криптография, модель виджета, SQLite)
+tools/                Генератор тестовых данных и захват скриншотов
 scripts/              Linux deploy
 dist/windows/         Самодостаточный Windows-дистрибутив
 dist/linux/           Самодостаточный Linux-дистрибутив
-docs/                 Руководство, архитектура, презентация
+docs/                 user-guide.md, developer-guide.md, screenshots, презентация
 ```
 
 ## Хранилище и безопасность
@@ -129,6 +140,7 @@ Linux
 
 - [Руководство пользователя](docs/user-guide.md)
 - [Архитектура](docs/architecture.md)
+- [Руководство разработчика](docs/developer-guide.md)
 - [Презентация](docs/presentation.html)
 - [Презентация PowerPoint](docs/Vault-Презентация.pptx)
 - [История изменений](CHANGELOG.md)

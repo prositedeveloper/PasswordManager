@@ -1,6 +1,7 @@
 #pragma once
 
 #include <QString>
+#include <QStringList>
 #include <QDateTime>
 
 /**
@@ -41,8 +42,14 @@ struct PasswordEntry {
     QString url;
     QString notes;
     QString category;
+    QString status = QStringLiteral("Активен");
     QDateTime createdAt;
     QDateTime updatedAt;
+
+    /** Допустимые значения статуса записи. */
+    static QStringList statuses() {
+        return {QStringLiteral("Активен"), QStringLiteral("Архив")};
+    }
 
     bool isValid() const {
         return !title.trimmed().isEmpty() && !password.isEmpty();

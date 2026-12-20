@@ -1,0 +1,34 @@
+/* Тёмная тема Vault. Плейсхолдер %1 заменяется акцентным цветом в MainWindow. */
+QMainWindow, QDialog { background: #0b1220; color: #dbe7f4; }
+QWidget { color: #dbe7f4; font-family: "Arial", "Segoe UI", "Noto Sans", "DejaVu Sans", sans-serif; font-size: 10pt; }
+#sidebar { background: #101a2a; border-right: 1px solid #223047; }
+#brand { color: %1; font-size: 24pt; font-weight: 800; letter-spacing: 4px; }
+#subtitle, #footer { color: #71849d; font-size: 9pt; }
+#navButton { text-align:left; padding-left:14px; border:none; border-radius:8px;
+             background: transparent; color:#93a4ba; }
+#navButton:hover { background:#17253a; color:white; }
+#navButton:checked { background:%1; color:#07111f; font-weight:700; }
+QLineEdit, QPlainTextEdit, QSpinBox, QComboBox {
+    background:#111d2e; border:1px solid #293b55; border-radius:8px;
+    padding:8px; selection-background-color:%1;
+}
+QPushButton { background:%1; color:#07111f; border:none; border-radius:8px;
+              padding:9px 16px; font-weight:700; }
+QPushButton:hover { background:#67e8f9; }
+QPushButton#secondary { background:#1c2a40; color:#dbe7f4; }
+QTableView { background:#101a2a; alternate-background-color:#132039;
+             gridline-color:#223047; border:1px solid #223047; border-radius:10px; }
+QHeaderView::section { background:#17253a; color:#9fb1c7; border:none; padding:8px; }
+QTableView::item { padding:8px; }
+QTableView::item:selected { background:%1; color:#07111f; }
+QLabel#pageTitle { font-size:22pt; font-weight:800; }
+QLabel#pageSubtitle { color:#71849d; }
+QGroupBox { border:1px solid #26364f; border-radius:10px; margin-top:12px;
+            padding:14px; font-weight:700; }
+QGroupBox::title { subcontrol-origin: margin; left:12px; padding:0 6px; }
+QMenuBar { background:#101a2a; color:#dbe7f4; }
+QMenuBar::item:selected { background:%1; color:#07111f; }
+QMenu { background:#101a2a; border:1px solid #293b55; }
+QMenu::item:selected { background:%1; color:#07111f; }
+QToolBar { background:#101a2a; border:none; spacing:6px; padding:6px; }
+QStatusBar { background:#101a2a; color:#71849d; }

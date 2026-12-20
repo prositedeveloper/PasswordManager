@@ -16,6 +16,7 @@ QJsonObject toJson(const PasswordEntry &entry, const CryptoService &crypto) {
         {"url", entry.url},
         {"notes", entry.notes},
         {"category", entry.category},
+        {"status", entry.status},
         {"createdAt", entry.createdAt.toUTC().toString(Qt::ISODateWithMs)},
         {"updatedAt", entry.updatedAt.toUTC().toString(Qt::ISODateWithMs)}
     };
@@ -30,6 +31,7 @@ PasswordEntry fromJson(const QJsonObject &object, const CryptoService &crypto) {
     entry.url = object.value("url").toString();
     entry.notes = object.value("notes").toString();
     entry.category = object.value("category").toString();
+    entry.status = object.value("status").toString(QStringLiteral("Активен"));
     entry.createdAt = QDateTime::fromString(object.value("createdAt").toString(),
                                              Qt::ISODateWithMs);
     entry.updatedAt = QDateTime::fromString(object.value("updatedAt").toString(),
@@ -97,6 +99,7 @@ bool ImportExportService::exportXml(const QString &path,
         writer.writeTextElement("url", entry.url);
         writer.writeTextElement("notes", entry.notes);
         writer.writeTextElement("category", entry.category);
+        writer.writeTextElement("status", entry.status);
         writer.writeTextElement("createdAt", entry.createdAt.toUTC().toString(Qt::ISODateWithMs));
         writer.writeTextElement("updatedAt", entry.updatedAt.toUTC().toString(Qt::ISODateWithMs));
         writer.writeEndElement();
@@ -134,6 +137,7 @@ bool ImportExportService::importXml(const QString &path,
             else if (currentElement == "url") entry.url = text;
             else if (currentElement == "notes") entry.notes = text;
             else if (currentElement == "category") entry.category = text;
+            else if (currentElement == "status") entry.status = text;
             else if (currentElement == "createdAt")
                 entry.createdAt = QDateTime::fromString(text, Qt::ISODateWithMs);
             else if (currentElement == "updatedAt")

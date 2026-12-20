@@ -2,6 +2,7 @@
 
 #include "PasswordEntry.h"
 
+#include <QComboBox>
 #include <QDialog>
 #include <QLineEdit>
 #include <QPlainTextEdit>
@@ -69,6 +70,7 @@ private:
     QLineEdit *m_password;
     QLineEdit *m_url;
     QLineEdit *m_category;
+    QComboBox *m_status;
     QPlainTextEdit *m_notes;
     QSpinBox *m_length;
     PasswordStrengthWidget *m_strength;

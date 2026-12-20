@@ -35,7 +35,8 @@ QVariant PasswordModel::data(const QModelIndex &index, int role) const {
     case Password: return QString(entry.password.size(), QLatin1Char('*'));
     case Url: return entry.url;
     case Category: return entry.category;
-    case Updated: return entry.updatedAt.toLocalTime().toString("dd.MM.yyyy HH:mm");
+    case Status: return entry.status;
+    case Updated: return entry.updatedAt.toLocalTime().toString(QStringLiteral("dd.MM.yyyy HH:mm"));
     default: return {};
     }
 }
@@ -50,6 +51,7 @@ QVariant PasswordModel::headerData(int section, Qt::Orientation orientation, int
     case Password: return tr("Пароль");
     case Url: return tr("Сайт");
     case Category: return tr("Категория");
+    case Status: return tr("Статус");
     case Updated: return tr("Обновлено");
     default: return {};
     }
@@ -59,6 +61,16 @@ Qt::ItemFlags PasswordModel::flags(const QModelIndex &index) const {
     if (!index.isValid())
         return Qt::NoItemFlags;
     return Qt::ItemIsEnabled | Qt::ItemIsSelectable;
+}
+
+void PasswordModel::sort(int column, Qt::SortOrder order) {
+    if (column < 0 || column >= ColumnCount)
+        return;
+    m_sortColumn = column;
+    m_sortOrder = order;
+    beginResetModel();
+    rebuildFilter();
+    endResetModel();
 }
 
 void PasswordModel::setEntries(QVector<PasswordEntry> entries) {
@@ -83,11 +95,10 @@ void PasswordModel::upsert(const PasswordEntry &entry) {
     const int sourceIndex = std::find_if(m_entries.cbegin(), m_entries.cend(),
                                          [&entry](const auto &item) { return item.id == entry.id; })
                                 - m_entries.cbegin();
-    if (sourceIndex < m_entries.size()) {
+    if (sourceIndex < m_entries.size())
         m_entries[sourceIndex] = entry;
-    } else {
+    else
         m_entries.append(entry);
-    }
     rebuildFilter();
     endResetModel();
 }
@@ -113,15 +124,52 @@ void PasswordModel::setFilter(const QString &filter) {
     endResetModel();
 }
 
+void PasswordModel::setCategoryFilter(const QString &category) {
+    m_categoryFilter = category;
+    beginResetModel();
+    rebuildFilter();
+    endResetModel();
+}
+
+void PasswordModel::setStatusFilter(const QString &status) {
+    m_statusFilter = status;
+    beginResetModel();
+    rebuildFilter();
+    endResetModel();
+}
+
 void PasswordModel::rebuildFilter() {
     m_filteredEntries.clear();
     const QString needle = m_filter.toCaseFolded();
     for (const auto &entry : m_entries) {
+        if (!m_categoryFilter.isEmpty() && entry.category != m_categoryFilter)
+            continue;
+        if (!m_statusFilter.isEmpty() && entry.status != m_statusFilter)
+            continue;
+
         const QString haystack = QStringList{entry.title, entry.username, entry.url,
-                                             entry.category, entry.notes}
+                                             entry.category, entry.status, entry.notes}
                                      .join(QChar(' '))
                                      .toCaseFolded();
         if (needle.isEmpty() || haystack.contains(needle))
             m_filteredEntries.append(entry);
     }
+
+    // Сортировка применяется к уже отфильтрованной выборке.
+    const bool ascending = m_sortOrder == Qt::AscendingOrder;
+    std::stable_sort(m_filteredEntries.begin(), m_filteredEntries.end(),
+                     [this, ascending](const PasswordEntry &lhs, const PasswordEntry &rhs) {
+                         int comparison = 0;
+                         switch (m_sortColumn) {
+                         case Title: comparison = lhs.title.compare(rhs.title, Qt::CaseInsensitive); break;
+                         case Username: comparison = lhs.username.compare(rhs.username, Qt::CaseInsensitive); break;
+                         case Password: comparison = lhs.password.compare(rhs.password, Qt::CaseInsensitive); break;
+                         case Url: comparison = lhs.url.compare(rhs.url, Qt::CaseInsensitive); break;
+                         case Category: comparison = lhs.category.compare(rhs.category, Qt::CaseInsensitive); break;
+                         case Status: comparison = lhs.status.compare(rhs.status, Qt::CaseInsensitive); break;
+                         case Updated: comparison = lhs.updatedAt < rhs.updatedAt ? -1 : (lhs.updatedAt > rhs.updatedAt ? 1 : 0); break;
+                         default: break;
+                         }
+                         return ascending ? comparison < 0 : comparison > 0;
+                     });
 }

@@ -8,40 +8,28 @@ else()
     set(QT_SQLITE_PLUGIN "${QT_PLUGIN_DIR}/sqldrivers/libqsqlite.so")
 endif()
 
-add_executable(CryptoServiceTest CryptoServiceTest.cpp ../src/CryptoService.cpp)
+add_executable(CryptoServiceTest CryptoServiceTest.cpp ../src/core/CryptoService.cpp)
 set_target_properties(CryptoServiceTest PROPERTIES WIN32_EXECUTABLE OFF)
-target_include_directories(CryptoServiceTest PRIVATE ../src)
-target_link_libraries(CryptoServiceTest PRIVATE
-    Qt6::Core
-    Qt6::Test
-)
+target_include_directories(CryptoServiceTest PRIVATE ../src ../src/core ../src/models)
+target_link_libraries(CryptoServiceTest PRIVATE Qt6::Core Qt6::Test)
 add_test(NAME CryptoServiceTest COMMAND CryptoServiceTest)
 
 add_executable(PasswordStrengthWidgetTest
     PasswordStrengthWidgetTest.cpp
-    ../src/PasswordStrengthWidget.cpp
+    ../src/widgets/PasswordStrengthWidget.cpp
 )
 set_target_properties(PasswordStrengthWidgetTest PROPERTIES WIN32_EXECUTABLE OFF)
-target_include_directories(PasswordStrengthWidgetTest PRIVATE ../src)
-target_link_libraries(PasswordStrengthWidgetTest PRIVATE
-    Qt6::Core
-    Qt6::Gui
-    Qt6::Widgets
-    Qt6::Test
-)
+target_include_directories(PasswordStrengthWidgetTest PRIVATE ../src ../src/widgets ../src/models)
+target_link_libraries(PasswordStrengthWidgetTest PRIVATE Qt6::Core Qt6::Gui Qt6::Widgets Qt6::Test)
 add_test(NAME PasswordStrengthWidgetTest COMMAND PasswordStrengthWidgetTest)
 set_tests_properties(PasswordStrengthWidgetTest PROPERTIES
     ENVIRONMENT "QT_QPA_PLATFORM=offscreen"
 )
 
-add_executable(PasswordRepositoryTest PasswordRepositoryTest.cpp ../src/PasswordRepository.cpp)
+add_executable(PasswordRepositoryTest PasswordRepositoryTest.cpp ../src/storage/PasswordRepository.cpp)
 set_target_properties(PasswordRepositoryTest PROPERTIES WIN32_EXECUTABLE OFF)
-target_include_directories(PasswordRepositoryTest PRIVATE ../src)
-target_link_libraries(PasswordRepositoryTest PRIVATE
-    Qt6::Core
-    Qt6::Sql
-    Qt6::Test
-)
+target_include_directories(PasswordRepositoryTest PRIVATE ../src ../src/storage ../src/models)
+target_link_libraries(PasswordRepositoryTest PRIVATE Qt6::Core Qt6::Sql Qt6::Test)
 add_test(NAME PasswordRepositoryTest COMMAND PasswordRepositoryTest)
 set_tests_properties(PasswordRepositoryTest PROPERTIES
     ENVIRONMENT "QT_PLUGIN_PATH=${QT_PLUGIN_DIR}"

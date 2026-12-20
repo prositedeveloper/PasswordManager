@@ -5,9 +5,9 @@
 #include <QRandomGenerator>
 
 namespace {
-constexpr char kPrefix[] = "PM1:";
-constexpr int kNonceSize = 12;
-constexpr int kTagSize = 32;
+constexpr char PREFIX[] = "PM1:";
+constexpr int NONCE_SIZE = 12;
+constexpr int TAG_SIZE = 32;
 
 void quarterRound(quint32 &a, quint32 &b, quint32 &c, quint32 &d) {
     a += b; d ^= a; d = (d << 16) | (d >> 16);
@@ -112,26 +112,26 @@ QByteArray CryptoService::encrypt(const QByteArray &plainText) const {
     if (m_key.size() != 32)
         return {};
 
-    QByteArray nonce(kNonceSize, '\0');
+    QByteArray nonce(NONCE_SIZE, '\0');
     QRandomGenerator::system()->fillRange(reinterpret_cast<quint32 *>(nonce.data()),
                                           nonce.size() / sizeof(quint32));
     const QByteArray cipherText = chacha20(m_key, nonce, plainText);
     const QByteArray authenticated = nonce + cipherText;
     const QByteArray tag = QMessageAuthenticationCode::hash(
         authenticated, m_key, QCryptographicHash::Sha256);
-    return QByteArray(kPrefix) + (authenticated + tag).toBase64();
+    return QByteArray(PREFIX) + (authenticated + tag).toBase64();
 }
 
 QByteArray CryptoService::decrypt(const QByteArray &payload) const {
     if (m_key.size() != 32 || !isValidPayload(payload))
         return {};
 
-    const QByteArray decoded = QByteArray::fromBase64(payload.mid(sizeof(kPrefix) - 1));
-    if (decoded.size() < kNonceSize + kTagSize)
+    const QByteArray decoded = QByteArray::fromBase64(payload.mid(sizeof(PREFIX) - 1));
+    if (decoded.size() < NONCE_SIZE + TAG_SIZE)
         return {};
 
-    const QByteArray authenticated = decoded.left(decoded.size() - kTagSize);
-    const QByteArray suppliedTag = decoded.right(kTagSize);
+    const QByteArray authenticated = decoded.left(decoded.size() - TAG_SIZE);
+    const QByteArray suppliedTag = decoded.right(TAG_SIZE);
     const QByteArray expectedTag = QMessageAuthenticationCode::hash(
         authenticated, m_key, QCryptographicHash::Sha256);
     if (suppliedTag.size() != expectedTag.size())
@@ -143,11 +143,11 @@ QByteArray CryptoService::decrypt(const QByteArray &payload) const {
     if (difference != 0)
         return {};
 
-    const QByteArray nonce = authenticated.left(kNonceSize);
-    const QByteArray cipherText = authenticated.mid(kNonceSize);
+    const QByteArray nonce = authenticated.left(NONCE_SIZE);
+    const QByteArray cipherText = authenticated.mid(NONCE_SIZE);
     return chacha20(m_key, nonce, cipherText);
 }
 
 bool CryptoService::isValidPayload(const QByteArray &payload) {
-    return payload.startsWith(kPrefix);
+    return payload.startsWith(PREFIX);
 }
