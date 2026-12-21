@@ -95,6 +95,7 @@ PasswordEntryDialog::PasswordEntryDialog(QWidget *parent)
     updateStrength();
 }
 
+// Заполняет форму значениями существующей записи.
 void PasswordEntryDialog::setEntry(const PasswordEntry &entry) {
     m_id = entry.id;
     m_createdAt = entry.createdAt;
@@ -108,6 +109,7 @@ void PasswordEntryDialog::setEntry(const PasswordEntry &entry) {
     updateStrength();
 }
 
+// Собирает PasswordEntry из значений полей формы.
 PasswordEntry PasswordEntryDialog::entry() const {
     PasswordEntry entry;
     entry.id = m_id;
@@ -124,9 +126,7 @@ PasswordEntry PasswordEntryDialog::entry() const {
     return entry;
 }
 
-void PasswordEntryDialog::generatePassword() {
-}
-
+// Обновляет индикатор стойкости пароля.
 void PasswordEntryDialog::updateStrength() {
     m_strength->animateToScore(PasswordStrengthWidget::calculate(m_password->text()));
 }

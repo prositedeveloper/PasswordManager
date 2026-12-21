@@ -4,10 +4,29 @@
 #include <QSqlQuery>
 #include <QVariant>
 
+namespace {
+constexpr auto DEFAULT_STATUS = "Активен";
+
+// Привязывает общие поля записи; created_at добавляется только при вставке.
+void bindEntryFields(QSqlQuery &query, const PasswordEntry &entry, bool bindCreatedAt) {
+    query.addBindValue(entry.title);
+    query.addBindValue(entry.username);
+    query.addBindValue(entry.password);
+    query.addBindValue(entry.url);
+    query.addBindValue(entry.notes);
+    query.addBindValue(entry.category);
+    query.addBindValue(entry.status.isEmpty() ? QString::fromUtf8(DEFAULT_STATUS) : entry.status);
+    if (bindCreatedAt)
+        query.addBindValue(entry.createdAt.toUTC().toString(Qt::ISODateWithMs));
+    query.addBindValue(entry.updatedAt.toUTC().toString(Qt::ISODateWithMs));
+}
+} // namespace
+
 PasswordRepository::PasswordRepository(QString databasePath)
     : m_databasePath(std::move(databasePath)) {
 }
 
+// Открывает соединение с SQLite.
 bool PasswordRepository::open() {
     m_database = QSqlDatabase::addDatabase("QSQLITE", "password_manager");
     m_database.setDatabaseName(m_databasePath);
@@ -18,6 +37,7 @@ bool PasswordRepository::open() {
     return initializeSchema();
 }
 
+// Создаёт таблицу при первом запуске.
 bool PasswordRepository::initializeSchema() {
     QSqlQuery query(m_database);
     // Схема v2: добавлено поле status. CREATE оставляет совместимость с v1,
@@ -47,6 +67,7 @@ bool PasswordRepository::initializeSchema() {
     return true;
 }
 
+// Загружает все записи из БД.
 QVector<PasswordEntry> PasswordRepository::loadAll() {
     QVector<PasswordEntry> entries;
     QSqlQuery query(m_database);
@@ -67,7 +88,7 @@ QVector<PasswordEntry> PasswordRepository::loadAll() {
         entry.category = query.value(6).toString();
         entry.status = query.value(7).toString();
         if (entry.status.isEmpty())
-            entry.status = QStringLiteral("Активен");
+            entry.status = QString::fromUtf8(DEFAULT_STATUS);
         entry.createdAt = QDateTime::fromString(query.value(8).toString(), Qt::ISODateWithMs);
         entry.updatedAt = QDateTime::fromString(query.value(9).toString(), Qt::ISODateWithMs);
         entries.append(entry);
@@ -75,20 +96,13 @@ QVector<PasswordEntry> PasswordRepository::loadAll() {
     return entries;
 }
 
+// Добавляет запись и присваивает ей id.
 bool PasswordRepository::insert(PasswordEntry &entry) {
     QSqlQuery query(m_database);
     query.prepare("INSERT INTO passwords "
                   "(title,username,\"password\",url,notes,category,status,created_at,updated_at) "
                   "VALUES (?,?,?,?,?,?,?,?,?)");
-    query.addBindValue(entry.title);
-    query.addBindValue(entry.username);
-    query.addBindValue(entry.password);
-    query.addBindValue(entry.url);
-    query.addBindValue(entry.notes);
-    query.addBindValue(entry.category);
-    query.addBindValue(entry.status.isEmpty() ? QStringLiteral("Активен") : entry.status);
-    query.addBindValue(entry.createdAt.toUTC().toString(Qt::ISODateWithMs));
-    query.addBindValue(entry.updatedAt.toUTC().toString(Qt::ISODateWithMs));
+    bindEntryFields(query, entry, true);
     if (!query.exec()) {
         m_lastError = query.lastError().text();
         return false;
@@ -97,18 +111,12 @@ bool PasswordRepository::insert(PasswordEntry &entry) {
     return true;
 }
 
+// Обновляет существующую запись.
 bool PasswordRepository::update(const PasswordEntry &entry) {
     QSqlQuery query(m_database);
     query.prepare("UPDATE passwords SET title=?,username=?,\"password\"=?,url=?,notes=?,category=?,"
                   "status=?,updated_at=? WHERE id=?");
-    query.addBindValue(entry.title);
-    query.addBindValue(entry.username);
-    query.addBindValue(entry.password);
-    query.addBindValue(entry.url);
-    query.addBindValue(entry.notes);
-    query.addBindValue(entry.category);
-    query.addBindValue(entry.status.isEmpty() ? QStringLiteral("Активен") : entry.status);
-    query.addBindValue(entry.updatedAt.toUTC().toString(Qt::ISODateWithMs));
+    bindEntryFields(query, entry, false);
     query.addBindValue(entry.id);
     if (!query.exec()) {
         m_lastError = query.lastError().text();
@@ -117,6 +125,7 @@ bool PasswordRepository::update(const PasswordEntry &entry) {
     return query.numRowsAffected() == 1;
 }
 
+// Удаляет запись по id.
 bool PasswordRepository::remove(int id) {
     QSqlQuery query(m_database);
     query.prepare("DELETE FROM passwords WHERE id=?");
@@ -128,6 +137,7 @@ bool PasswordRepository::remove(int id) {
     return query.numRowsAffected() == 1;
 }
 
+// Возвращает текст последней ошибки БД.
 QString PasswordRepository::lastError() const {
     return m_lastError;
 }

@@ -75,6 +75,7 @@ private:
     void persistEntry(PasswordEntry entry);
     void applyTheme(const QString &accent);
     void showError(const QString &message);
+    bool readPort(QLineEdit *field, quint16 &port, const QString &protocol);
 
     QSettings m_settings;
     CryptoService m_crypto;

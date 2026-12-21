@@ -107,12 +107,14 @@ MainWindow::MainWindow(QWidget *parent)
     LogService::info(tr("Хранилище открыто, автосохранение и напоминания запущены"));
 }
 
+// Обрабатывает закрытие окна: сохраняет данные и настройки.
 void MainWindow::closeEvent(QCloseEvent *event) {
     saveAll();
     LogService::info(tr("Завершение работы приложения"));
     QMainWindow::closeEvent(event);
 }
 
+// Создаёт интерфейс и связывает сигналы со слотами.
 void MainWindow::setupUi() {
     createMenuBar();
     createToolBar();
@@ -185,6 +187,7 @@ void MainWindow::setupUi() {
     applyTheme(m_settings.value(THEME_KEY, QStringLiteral("#22d3ee")).toString());
 }
 
+// Формирует меню приложения.
 void MainWindow::createMenuBar() {
     auto *fileMenu = menuBar()->addMenu(tr("Файл"));
     fileMenu->addAction(QIcon(QStringLiteral(":/icons/app.svg")),
@@ -216,6 +219,7 @@ void MainWindow::createMenuBar() {
     helpMenu->addAction(tr("О программе"), this, &MainWindow::showAbout);
 }
 
+// Формирует панель инструментов и строку фильтров.
 void MainWindow::createToolBar() {
     auto *bar = addToolBar(tr("Основные действия"));
     bar->setObjectName("mainToolBar");
@@ -230,6 +234,7 @@ void MainWindow::createToolBar() {
     bar->addAction(tr("Найти"), this, &MainWindow::focusSearch);
 }
 
+// Применяет акцентный цвет и таблицу стилей.
 void MainWindow::applyTheme(const QString &accent) {
     QFile file(QStringLiteral(":/styles/dark.qss"));
     if (!file.open(QIODevice::ReadOnly | QIODevice::Text))
@@ -499,6 +504,7 @@ QWidget *MainWindow::createSettingsPage() {
     return page;
 }
 
+// Проверяет мастер-пароль и расшифровывает хранилище.
 bool MainWindow::unlock() {
     QByteArray salt = QByteArray::fromBase64(m_settings.value(SALT_KEY).toByteArray());
     QByteArray verification = QByteArray::fromBase64(
@@ -542,6 +548,7 @@ bool MainWindow::unlock() {
     return false;
 }
 
+// Загружает записи из SQLite в модель.
 void MainWindow::reloadEntries() {
     QVector<PasswordEntry> entries;
     int skipped = 0;
@@ -564,6 +571,7 @@ void MainWindow::reloadEntries() {
         statusBar()->showMessage(tr("Пропущено повреждённых записей: %1").arg(skipped), 5000);
 }
 
+// Обновляет счётчики и панель дашборда.
 void MainWindow::updateDashboard() {
     const auto cards = findChildren<QLabel *>();
     QSet<QString> categories;
@@ -595,12 +603,14 @@ void MainWindow::updateDashboard() {
     m_statusCount->setText(tr("Записей: %1").arg(m_model->entries().size()));
 }
 
+// Открывает форму добавления записи.
 void MainWindow::addEntry() {
     PasswordEntryDialog dialog(this);
     if (dialog.exec() == QDialog::Accepted)
         persistEntry(dialog.entry());
 }
 
+// Открывает форму редактирования выбранной записи.
 void MainWindow::editEntry() {
     const auto entry = m_model->entryAt(m_table->currentIndex().row());
     if (entry.id < 0)
@@ -611,6 +621,7 @@ void MainWindow::editEntry() {
         persistEntry(dialog.entry());
 }
 
+// Добавляет или обновляет запись в БД и модели.
 void MainWindow::persistEntry(PasswordEntry entry) {
     const QString plainPassword = entry.password;
     entry.password = QString::fromLatin1(m_crypto.encrypt(plainPassword.toUtf8()));
@@ -626,6 +637,7 @@ void MainWindow::persistEntry(PasswordEntry entry) {
                                   : tr("Обновлена запись: %1").arg(entry.title));
 }
 
+// Удаляет выбранную запись после подтверждения.
 void MainWindow::deleteEntry() {
     const auto entry = m_model->entryAt(m_table->currentIndex().row());
     if (entry.id < 0)
@@ -643,6 +655,7 @@ void MainWindow::deleteEntry() {
     }
 }
 
+// Экспортирует записи в JSON/XML.
 void MainWindow::exportData() {
     const QString path = QFileDialog::getSaveFileName(
         this, tr("Экспорт"), {}, tr("JSON (*.json);;XML (*.xml)"));
@@ -660,6 +673,7 @@ void MainWindow::exportData() {
     }
 }
 
+// Импортирует записи из JSON/XML.
 void MainWindow::importData() {
     const QString path = QFileDialog::getOpenFileName(
         this, tr("Импорт"), {}, tr("JSON (*.json);;XML (*.xml)"));
@@ -692,19 +706,18 @@ void MainWindow::importData() {
                          .arg(path).arg(imported).arg(entries.size() - imported));
 }
 
+// Выполняет HTTP GET и выводит результат.
 void MainWindow::performHttpRequest() {
     m_settings.setValue(HTTP_URL_KEY, m_httpUrl->text());
     m_network->fetchJson(QUrl(m_httpUrl->text()));
     LogService::info(tr("HTTP-запрос: %1").arg(m_httpUrl->text()));
 }
 
+// Отправляет UDP-датаграмму.
 void MainWindow::sendUdpPacket() {
-    bool ok = false;
-    const quint16 port = m_udpPort->text().toUShort(&ok);
-    if (!ok) {
-        showError(tr("Некорректный UDP-порт"));
+    quint16 port = 0;
+    if (!readPort(m_udpPort, port, QStringLiteral("UDP")))
         return;
-    }
     m_settings.setValue(UDP_ADDRESS_KEY, m_udpAddress->text());
     m_settings.setValue(UDP_PORT_KEY, m_udpPort->text());
     m_network->sendUdp(QHostAddress(m_udpAddress->text()), port,
@@ -712,25 +725,21 @@ void MainWindow::sendUdpPacket() {
     LogService::info(tr("UDP-пакет отправлен на %1:%2").arg(m_udpAddress->text()).arg(port));
 }
 
+// Отправляет TCP-сообщение.
 void MainWindow::sendTcpPacket() {
-    bool ok = false;
-    const quint16 port = m_tcpPort->text().toUShort(&ok);
-    if (!ok) {
-        showError(tr("Некорректный TCP-порт"));
+    quint16 port = 0;
+    if (!readPort(m_tcpPort, port, QStringLiteral("TCP")))
         return;
-    }
     m_network->sendTcp(QHostAddress(m_tcpAddress->text()), port,
                        m_tcpPayload->text().toUtf8());
     LogService::info(tr("TCP-подключение к %1:%2").arg(m_tcpAddress->text()).arg(port));
 }
 
+// Запускает или останавливает локальный TCP-эхо-сервер.
 void MainWindow::toggleTcpEchoServer() {
-    bool ok = false;
-    const quint16 port = m_tcpPort->text().toUShort(&ok);
-    if (!ok) {
-        showError(tr("Некорректный TCP-порт"));
+    quint16 port = 0;
+    if (!readPort(m_tcpPort, port, QStringLiteral("TCP")))
         return;
-    }
 
     const QHostAddress address = QHostAddress(m_tcpAddress->text());
     if (m_network->isTcpEchoServerRunning()) {
@@ -747,6 +756,7 @@ void MainWindow::toggleTcpEchoServer() {
     }
 }
 
+// Сохраняет настройки приложения.
 void MainWindow::saveSettings() {
     m_settings.setValue(THEME_KEY, m_themeColor->text());
     m_settings.sync();
@@ -755,18 +765,21 @@ void MainWindow::saveSettings() {
                              tr("Настройки сохранены. Перезапустите приложение для применения темы."));
 }
 
+// Сохраняет все данные и настройки.
 void MainWindow::saveAll() {
     m_settings.sync();
     statusBar()->showMessage(tr("Изменения сохранены"), 2000);
     LogService::info(tr("Автосохранение: настройки синхронизированы"));
 }
 
+// Периодическое автосохранение настроек.
 void MainWindow::autosave() {
     m_settings.sync();
     LogService::info(tr("Автосохранение: %1 записей в хранилище")
                          .arg(m_model->entries().size()));
 }
 
+// Проверяет устаревшие пароли и показывает уведомления.
 void MainWindow::checkReminders() {
     const ReminderService service;
     const auto reminders = service.findStale(m_model->entries());
@@ -791,18 +804,30 @@ void MainWindow::checkReminders() {
     LogService::info(message);
 }
 
+// Передаёт фокус полю поиска.
 void MainWindow::focusSearch() {
     m_stack->setCurrentIndex(1);
     m_search->setFocus();
     m_search->selectAll();
 }
 
+// Показывает окно «О приложении».
 void MainWindow::showAbout() {
     QMessageBox::about(this, tr("О программе"),
                        tr("Vault — менеджер паролей на Qt 6.\n"
                           "Локальное шифрование, SQLite, JSON/XML и сетевые инструменты."));
 }
 
+// Разбирает номер порта и показывает ошибку при некорректном вводе.
+bool MainWindow::readPort(QLineEdit *field, quint16 &port, const QString &protocol) {
+    bool ok = false;
+    port = field->text().toUShort(&ok);
+    if (!ok)
+        showError(tr("Некорректный %1-порт").arg(protocol));
+    return ok;
+}
+
+// Показывает сообщение об ошибке.
 void MainWindow::showError(const QString &message) {
     QMessageBox::critical(this, tr("Ошибка"), message);
     statusBar()->showMessage(message, 5000);

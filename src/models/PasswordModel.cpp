@@ -7,14 +7,17 @@ PasswordModel::PasswordModel(QObject *parent)
     : QAbstractTableModel(parent) {
 }
 
+// Возвращает число строк с учётом фильтров.
 int PasswordModel::rowCount(const QModelIndex &parent) const {
     return parent.isValid() ? 0 : m_filteredEntries.size();
 }
 
+// Возвращает число столбцов модели.
 int PasswordModel::columnCount(const QModelIndex &parent) const {
     return parent.isValid() ? 0 : ColumnCount;
 }
 
+// Отдаёт данные ячейки для отображения или роли.
 QVariant PasswordModel::data(const QModelIndex &index, int role) const {
     if (!index.isValid() || index.row() >= m_filteredEntries.size())
         return {};
@@ -41,6 +44,7 @@ QVariant PasswordModel::data(const QModelIndex &index, int role) const {
     }
 }
 
+// Формирует заголовки столбцов.
 QVariant PasswordModel::headerData(int section, Qt::Orientation orientation, int role) const {
     if (orientation != Qt::Horizontal || role != Qt::DisplayRole)
         return {};
@@ -57,12 +61,14 @@ QVariant PasswordModel::headerData(int section, Qt::Orientation orientation, int
     }
 }
 
+// Задаёт флаги элементов таблицы.
 Qt::ItemFlags PasswordModel::flags(const QModelIndex &index) const {
     if (!index.isValid())
         return Qt::NoItemFlags;
     return Qt::ItemIsEnabled | Qt::ItemIsSelectable;
 }
 
+// Сортирует записи по столбцу и направлению.
 void PasswordModel::sort(int column, Qt::SortOrder order) {
     if (column < 0 || column >= ColumnCount)
         return;
@@ -73,6 +79,7 @@ void PasswordModel::sort(int column, Qt::SortOrder order) {
     endResetModel();
 }
 
+// Заменяет набор записей модели.
 void PasswordModel::setEntries(QVector<PasswordEntry> entries) {
     beginResetModel();
     m_entries = std::move(entries);
@@ -80,16 +87,19 @@ void PasswordModel::setEntries(QVector<PasswordEntry> entries) {
     endResetModel();
 }
 
+// Возвращает текущий набор записей.
 const QVector<PasswordEntry> &PasswordModel::entries() const {
     return m_entries;
 }
 
+// Возвращает запись по номеру строки.
 PasswordEntry PasswordModel::entryAt(int row) const {
     return row >= 0 && row < m_filteredEntries.size()
                ? m_filteredEntries.at(row)
                : PasswordEntry{};
 }
 
+// Добавляет или обновляет запись в модели.
 void PasswordModel::upsert(const PasswordEntry &entry) {
     beginResetModel();
     const int sourceIndex = std::find_if(m_entries.cbegin(), m_entries.cend(),
@@ -103,6 +113,7 @@ void PasswordModel::upsert(const PasswordEntry &entry) {
     endResetModel();
 }
 
+// Удаляет запись из модели по номеру строки.
 void PasswordModel::removeAt(int row) {
     if (row < 0 || row >= m_filteredEntries.size())
         return;
@@ -117,6 +128,7 @@ void PasswordModel::removeAt(int row) {
     }
 }
 
+// Устанавливает строку поиска.
 void PasswordModel::setFilter(const QString &filter) {
     m_filter = filter.trimmed();
     beginResetModel();
@@ -124,6 +136,7 @@ void PasswordModel::setFilter(const QString &filter) {
     endResetModel();
 }
 
+// Устанавливает фильтр по категории.
 void PasswordModel::setCategoryFilter(const QString &category) {
     m_categoryFilter = category;
     beginResetModel();
@@ -131,6 +144,7 @@ void PasswordModel::setCategoryFilter(const QString &category) {
     endResetModel();
 }
 
+// Устанавливает фильтр по статусу.
 void PasswordModel::setStatusFilter(const QString &status) {
     m_statusFilter = status;
     beginResetModel();
@@ -138,6 +152,7 @@ void PasswordModel::setStatusFilter(const QString &status) {
     endResetModel();
 }
 
+// Пересобирает видимые строки по всем фильтрам.
 void PasswordModel::rebuildFilter() {
     m_filteredEntries.clear();
     const QString needle = m_filter.toCaseFolded();

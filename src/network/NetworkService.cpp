@@ -28,6 +28,7 @@ NetworkService::NetworkService(QObject *parent)
     });
 }
 
+// Асинхронно выполняет HTTP GET.
 void NetworkService::fetchJson(const QUrl &url) {
     if (!url.isValid() || !url.scheme().startsWith("http")) {
         emit httpFailed(tr("Некорректный HTTP URL"));
@@ -43,6 +44,7 @@ void NetworkService::fetchJson(const QUrl &url) {
     });
 }
 
+// Отправляет UDP-датаграмму.
 void NetworkService::sendUdp(const QHostAddress &address, quint16 port,
                              const QByteArray &payload) {
     const qint64 sent = m_udp.writeDatagram(payload, address, port);
@@ -52,6 +54,7 @@ void NetworkService::sendUdp(const QHostAddress &address, quint16 port,
         emit udpSent(tr("UDP-пакет отправлен (%1 байт)").arg(sent));
 }
 
+// Отправляет TCP-сообщение через отдельный сокет.
 void NetworkService::sendTcp(const QHostAddress &address, quint16 port,
                              const QByteArray &payload) {
     if (address.isNull() || port == 0) {
@@ -101,6 +104,7 @@ void NetworkService::sendTcp(const QHostAddress &address, quint16 port,
     socket->connectToHost(address, port);
 }
 
+// Запускает локальный эхо-сервер для проверки TCP.
 bool NetworkService::startTcpEchoServer(const QHostAddress &address, quint16 port) {
     if (m_tcpServer.isListening())
         return true;
@@ -115,6 +119,7 @@ bool NetworkService::startTcpEchoServer(const QHostAddress &address, quint16 por
     return true;
 }
 
+// Останавливает эхо-сервер.
 void NetworkService::stopTcpEchoServer() {
     if (!m_tcpServer.isListening())
         return;
@@ -122,6 +127,7 @@ void NetworkService::stopTcpEchoServer() {
     emit tcpServerStateChanged(tr("TCP-эхо-сервер остановлен"));
 }
 
+// Сообщает, запущен ли эхо-сервер.
 bool NetworkService::isTcpEchoServerRunning() const {
     return m_tcpServer.isListening();
 }

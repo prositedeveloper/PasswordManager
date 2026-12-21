@@ -40,8 +40,6 @@ class PasswordStrengthWidget;
  *     createdAt, чтобы entry() вернул их без изменений.
  *   - entry() собирает PasswordEntry из текущих значений виджетов
  *     (id и createdAt берутся из сохранённых, updatedAt = QDateTime::currentDateTime()).
- *   - generatePassword() заполняет поле пароля случайным паролем
- *     длины m_length.
  *   - updateStrength() пересчитывает индикатор стойкости
  *     (PasswordStrengthWidget) при изменении пароля.
  *
@@ -61,7 +59,6 @@ public:
     PasswordEntry entry() const;
 
 private slots:
-    void generatePassword();
     void updateStrength();
 
 private:

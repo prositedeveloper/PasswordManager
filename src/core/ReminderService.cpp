@@ -10,6 +10,7 @@ ReminderService::ReminderService(int maxAgeDays)
     : m_maxAgeDays(maxAgeDays) {
 }
 
+// Находит записи с устаревшими паролями.
 QVector<ReminderService::Reminder> ReminderService::findStale(
     const QVector<PasswordEntry> &entries) const {
     QVector<Reminder> result;

@@ -17,11 +17,13 @@ void ensureDirectory() {
 }
 } // namespace
 
+// Возвращает путь к файлу лога.
 QString LogService::logPath() {
     return QDir(QStandardPaths::writableLocation(QStandardPaths::AppDataLocation))
         .filePath(QStringLiteral("vault.log"));
 }
 
+// Устанавливает обработчик сообщений Qt.
 void LogService::initialize() {
     QMutexLocker locker(&g_logMutex);
     ensureDirectory();
@@ -31,6 +33,7 @@ void LogService::initialize() {
     }
 }
 
+// Пишет строку в лог с ротацией файла.
 void LogService::write(const QString &level, const QString &message) {
     QMutexLocker locker(&g_logMutex);
     ensureDirectory();
@@ -51,18 +54,22 @@ void LogService::write(const QString &level, const QString &message) {
     file.write(line.toUtf8());
 }
 
+// Пишет информационное сообщение.
 void LogService::info(const QString &message) {
     write(QStringLiteral("INFO"), message);
 }
 
+// Пишет предупреждение.
 void LogService::warning(const QString &message) {
     write(QStringLiteral("WARN"), message);
 }
 
+// Пишет ошибку.
 void LogService::error(const QString &message) {
     write(QStringLiteral("ERROR"), message);
 }
 
+// Перехватывает сообщения qDebug/qWarning/qCritical.
 void LogService::messageHandler(QtMsgType type, const QMessageLogContext &,
                                 const QString &message) {
     switch (type) {

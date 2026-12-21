@@ -4,42 +4,66 @@
 #include <QJsonArray>
 #include <QJsonDocument>
 #include <QJsonObject>
+#include <QPair>
 #include <QXmlStreamReader>
 #include <QXmlStreamWriter>
 
 namespace {
-QJsonObject toJson(const PasswordEntry &entry, const CryptoService &crypto) {
+constexpr auto STATUS_DEFAULT = "Активен";
+using Field = QPair<QString, QString>;
+
+// Единый список полей для JSON и XML: шифрование пароля выполняется один раз.
+QVector<Field> serializedFields(const PasswordEntry &entry, const CryptoService &crypto) {
     return {
-        {"title", entry.title},
-        {"username", entry.username},
-        {"password", QString::fromLatin1(crypto.encrypt(entry.password.toUtf8()))},
-        {"url", entry.url},
-        {"notes", entry.notes},
-        {"category", entry.category},
-        {"status", entry.status},
-        {"createdAt", entry.createdAt.toUTC().toString(Qt::ISODateWithMs)},
-        {"updatedAt", entry.updatedAt.toUTC().toString(Qt::ISODateWithMs)}
+        {QStringLiteral("title"), entry.title},
+        {QStringLiteral("username"), entry.username},
+        {QStringLiteral("password"),
+         QString::fromLatin1(crypto.encrypt(entry.password.toUtf8()))},
+        {QStringLiteral("url"), entry.url},
+        {QStringLiteral("notes"), entry.notes},
+        {QStringLiteral("category"), entry.category},
+        {QStringLiteral("status"), entry.status},
+        {QStringLiteral("createdAt"), entry.createdAt.toUTC().toString(Qt::ISODateWithMs)},
+        {QStringLiteral("updatedAt"), entry.updatedAt.toUTC().toString(Qt::ISODateWithMs)}
     };
+}
+
+// Применяет имя/значение поля к записи; общая точка для JSON и XML.
+void applyField(PasswordEntry &entry, const QString &key, const QString &value,
+                const CryptoService &crypto) {
+    if (key == QStringLiteral("title")) entry.title = value;
+    else if (key == QStringLiteral("username")) entry.username = value;
+    else if (key == QStringLiteral("password"))
+        entry.password = QString::fromUtf8(crypto.decrypt(value.toLatin1()));
+    else if (key == QStringLiteral("url")) entry.url = value;
+    else if (key == QStringLiteral("notes")) entry.notes = value;
+    else if (key == QStringLiteral("category")) entry.category = value;
+    else if (key == QStringLiteral("status"))
+        entry.status = value.isEmpty() ? QString::fromUtf8(STATUS_DEFAULT) : value;
+    else if (key == QStringLiteral("createdAt"))
+        entry.createdAt = QDateTime::fromString(value, Qt::ISODateWithMs);
+    else if (key == QStringLiteral("updatedAt"))
+        entry.updatedAt = QDateTime::fromString(value, Qt::ISODateWithMs);
+}
+
+QJsonObject toJson(const PasswordEntry &entry, const CryptoService &crypto) {
+    QJsonObject object;
+    for (const auto &field : serializedFields(entry, crypto))
+        object.insert(field.first, field.second);
+    return object;
 }
 
 PasswordEntry fromJson(const QJsonObject &object, const CryptoService &crypto) {
     PasswordEntry entry;
-    entry.title = object.value("title").toString();
-    entry.username = object.value("username").toString();
-    entry.password = QString::fromUtf8(
-        crypto.decrypt(object.value("password").toString().toLatin1()));
-    entry.url = object.value("url").toString();
-    entry.notes = object.value("notes").toString();
-    entry.category = object.value("category").toString();
-    entry.status = object.value("status").toString(QStringLiteral("Активен"));
-    entry.createdAt = QDateTime::fromString(object.value("createdAt").toString(),
-                                             Qt::ISODateWithMs);
-    entry.updatedAt = QDateTime::fromString(object.value("updatedAt").toString(),
-                                             Qt::ISODateWithMs);
+    for (auto it = object.constBegin(); it != object.constEnd(); ++it)
+        applyField(entry, it.key(), it.value().toString(), crypto);
+    if (entry.status.isEmpty())
+        entry.status = QString::fromUtf8(STATUS_DEFAULT);
     return entry;
 }
 }
 
+// Экспортирует записи в JSON.
 bool ImportExportService::exportJson(const QString &path,
                                      const QVector<PasswordEntry> &entries,
                                      const CryptoService &crypto, QString &error) {
@@ -55,6 +79,7 @@ bool ImportExportService::exportJson(const QString &path,
     return true;
 }
 
+// Импортирует записи из JSON.
 bool ImportExportService::importJson(const QString &path,
                                      QVector<PasswordEntry> &entries,
                                      const CryptoService &crypto, QString &error) {
@@ -78,6 +103,7 @@ bool ImportExportService::importJson(const QString &path,
     return true;
 }
 
+// Экспортирует записи в XML.
 bool ImportExportService::exportXml(const QString &path,
                                     const QVector<PasswordEntry> &entries,
                                     const CryptoService &crypto, QString &error) {
@@ -92,16 +118,8 @@ bool ImportExportService::exportXml(const QString &path,
     writer.writeStartElement("passwords");
     for (const auto &entry : entries) {
         writer.writeStartElement("entry");
-        writer.writeTextElement("title", entry.title);
-        writer.writeTextElement("username", entry.username);
-        writer.writeTextElement("password",
-                                QString::fromLatin1(crypto.encrypt(entry.password.toUtf8())));
-        writer.writeTextElement("url", entry.url);
-        writer.writeTextElement("notes", entry.notes);
-        writer.writeTextElement("category", entry.category);
-        writer.writeTextElement("status", entry.status);
-        writer.writeTextElement("createdAt", entry.createdAt.toUTC().toString(Qt::ISODateWithMs));
-        writer.writeTextElement("updatedAt", entry.updatedAt.toUTC().toString(Qt::ISODateWithMs));
+        for (const auto &field : serializedFields(entry, crypto))
+            writer.writeTextElement(field.first, field.second);
         writer.writeEndElement();
     }
     writer.writeEndElement();
@@ -109,6 +127,7 @@ bool ImportExportService::exportXml(const QString &path,
     return true;
 }
 
+// Импортирует записи из XML.
 bool ImportExportService::importXml(const QString &path,
                                     QVector<PasswordEntry> &entries,
                                     const CryptoService &crypto, QString &error) {
@@ -128,20 +147,7 @@ bool ImportExportService::importXml(const QString &path,
             if (currentElement == "entry")
                 entry = {};
         } else if (reader.isCharacters() && !reader.isWhitespace()) {
-            const QString text = reader.text().toString();
-            if (currentElement == "title") entry.title = text;
-            else if (currentElement == "username") entry.username = text;
-            else if (currentElement == "password")
-                entry.password = QString::fromUtf8(
-                    crypto.decrypt(text.toLatin1()));
-            else if (currentElement == "url") entry.url = text;
-            else if (currentElement == "notes") entry.notes = text;
-            else if (currentElement == "category") entry.category = text;
-            else if (currentElement == "status") entry.status = text;
-            else if (currentElement == "createdAt")
-                entry.createdAt = QDateTime::fromString(text, Qt::ISODateWithMs);
-            else if (currentElement == "updatedAt")
-                entry.updatedAt = QDateTime::fromString(text, Qt::ISODateWithMs);
+            applyField(entry, currentElement, reader.text().toString(), crypto);
         } else if (reader.isEndElement()
                    && reader.name() == QStringLiteral("entry")) {
             if (entry.isValid())
