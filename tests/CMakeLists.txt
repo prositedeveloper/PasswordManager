@@ -26,6 +26,12 @@ set_tests_properties(PasswordStrengthWidgetTest PROPERTIES
     ENVIRONMENT "QT_QPA_PLATFORM=offscreen"
 )
 
+add_executable(PasswordModelTest PasswordModelTest.cpp ../src/models/PasswordModel.cpp)
+set_target_properties(PasswordModelTest PROPERTIES WIN32_EXECUTABLE OFF)
+target_include_directories(PasswordModelTest PRIVATE ../src ../src/models)
+target_link_libraries(PasswordModelTest PRIVATE Qt6::Core Qt6::Test)
+add_test(NAME PasswordModelTest COMMAND PasswordModelTest)
+
 add_executable(PasswordRepositoryTest PasswordRepositoryTest.cpp ../src/storage/PasswordRepository.cpp)
 set_target_properties(PasswordRepositoryTest PROPERTIES WIN32_EXECUTABLE OFF)
 target_include_directories(PasswordRepositoryTest PRIVATE ../src ../src/storage ../src/models)

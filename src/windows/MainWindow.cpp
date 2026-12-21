@@ -297,7 +297,10 @@ QWidget *MainWindow::createPasswordsPage() {
     m_statusFilter = new QComboBox;
     m_statusFilter->setMinimumWidth(140);
     m_statusFilter->addItem(tr("Все статусы"), QString());
-    m_statusFilter->addItems(PasswordEntry::statuses());
+    // Фильтр читает itemData(), поэтому для каждого статуса задаём те же данные,
+    // что и отображаемый текст (addItems() оставляет данные пустыми).
+    for (const QString &status : PasswordEntry::statuses())
+        m_statusFilter->addItem(status, status);
 
     // Задаём контраст прямо в коде: не зависит от кэша ресурсов Qt Creator.
     const QString accent = m_settings.value(THEME_KEY, QStringLiteral("#22d3ee")).toString();
@@ -362,12 +365,12 @@ QWidget *MainWindow::createPasswordsPage() {
 
     connect(m_search, &QLineEdit::textChanged, m_model, &PasswordModel::setFilter);
     connect(m_categoryFilter, QOverload<int>::of(&QComboBox::currentIndexChanged), this,
-            [this](int index) {
-                m_model->setCategoryFilter(m_categoryFilter->itemData(index).toString());
+            [this](int) {
+                m_model->setCategoryFilter(m_categoryFilter->currentData().toString());
             });
     connect(m_statusFilter, QOverload<int>::of(&QComboBox::currentIndexChanged), this,
-            [this](int index) {
-                m_model->setStatusFilter(m_statusFilter->itemData(index).toString());
+            [this](int) {
+                m_model->setStatusFilter(m_statusFilter->currentData().toString());
             });
     connect(addButton, &QPushButton::clicked, this, &MainWindow::addEntry);
     connect(editButton, &QPushButton::clicked, this, &MainWindow::editEntry);
