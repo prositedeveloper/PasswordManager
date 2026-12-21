@@ -293,6 +293,18 @@ QWidget *MainWindow::createPasswordsPage() {
     m_statusFilter->setMinimumWidth(140);
     m_statusFilter->addItem(tr("Все статусы"), QString());
     m_statusFilter->addItems(PasswordEntry::statuses());
+
+    // Задаём контраст прямо в коде: не зависит от кэша ресурсов Qt Creator.
+    const QString accent = m_settings.value(THEME_KEY, QStringLiteral("#22d3ee")).toString();
+    const QString comboStyle = QStringLiteral(
+        "QComboBox { color:#ffffff; background:#111d2e; }"
+        "QComboBox QAbstractItemView { color:#ffffff; background:#111d2e; }"
+        "QComboBox QAbstractItemView::item { color:#ffffff; min-height:24px; }"
+        "QComboBox QAbstractItemView::item:selected { background:")
+        + accent + QStringLiteral("; color:#07111f; }");
+    m_categoryFilter->setStyleSheet(comboStyle);
+    m_statusFilter->setStyleSheet(comboStyle);
+
     filterRow->addWidget(m_search, 1);
     filterRow->addWidget(m_categoryFilter);
     filterRow->addWidget(m_statusFilter);
@@ -307,9 +319,6 @@ QWidget *MainWindow::createPasswordsPage() {
     deleteButton->setObjectName("secondary");
     auto *copyButton = new QPushButton(tr("Копировать пароль"));
     copyButton->setObjectName("secondary");
-    toolbar->addWidget(m_search, 1);
-    toolbar->addWidget(m_categoryFilter);
-    toolbar->addWidget(m_statusFilter);
     toolbar->addWidget(addButton);
     toolbar->addWidget(editButton);
     toolbar->addWidget(deleteButton);
