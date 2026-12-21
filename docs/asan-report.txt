@@ -13,18 +13,20 @@
 Запуск тестов:
   ASAN_OPTIONS=detect_leaks=1:halt_on_error=1 ./CryptoServiceTest
   ASAN_OPTIONS=detect_leaks=1:halt_on_error=1 ./PasswordStrengthWidgetTest
+  ASAN_OPTIONS=detect_leaks=1:halt_on_error=1 ./PasswordModelTest
   ASAN_OPTIONS=detect_leaks=0:halt_on_error=1 ./PasswordRepositoryTest
 
 Результаты:
   CryptoServiceTest ........ 4 passed, 0 failed  (exit 0)
   PasswordStrengthWidgetTest 5 passed, 0 failed  (exit 0)
+  PasswordModelTest ........ 4 passed, 0 failed  (exit 0)
   PasswordRepositoryTest ... 3 passed, 0 failed  (exit 0)
 
-Итого: 12/12 проверок пройдено, ASan-ошибок 0 (use-after-free,
+Итого: 16/16 проверок пройдено, ASan-ошибок 0 (use-after-free,
 buffer-overflow, invalid free, double-free и т.п. не обнаружены).
 
-Примечание: проверка утечек (LSan) успешно завершена для CryptoServiceTest
-и PasswordStrengthWidgetTest — утечек не найдено. В PasswordRepositoryTest
+Примечание: проверка утечек (LSan) успешно завершена для CryptoServiceTest,
+PasswordStrengthWidgetTest и PasswordModelTest — утечек не найдено. В PasswordRepositoryTest
 LSan в этой WSL-среде не завершает обход памяти Qt/SQLite (процесс висит),
 поэтому для него запуск выполнен с detect_leaks=0; ошибок AddressSanitizer
 и в этом тесте нет. Для полной проверки утечек рекомендуется Valgrind на
