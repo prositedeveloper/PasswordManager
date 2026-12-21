@@ -60,18 +60,6 @@ if(WIN32)
     set_target_properties(PasswordManager PROPERTIES WIN32_EXECUTABLE ON)
 endif()
 
-option(BUILD_SCREENSHOT_TOOL "Build the local UI screenshot capture helper" OFF)
-if(BUILD_SCREENSHOT_TOOL)
-    add_executable(ScreenshotCapture
-        tools/ScreenshotCapture.cpp
-        ${PROJECT_SOURCES}
-    )
-    target_include_directories(ScreenshotCapture PRIVATE ${PROJECT_INCLUDE_DIRS})
-    target_link_libraries(ScreenshotCapture PRIVATE
-        Qt6::Core Qt6::Gui Qt6::Widgets Qt6::Sql Qt6::Network Qt6::Concurrent
-    )
-endif()
-
 option(BUILD_DATABASE_POPULATOR "Build the local test-data database populator" OFF)
 if(BUILD_DATABASE_POPULATOR)
     add_executable(PopulateDatabase
