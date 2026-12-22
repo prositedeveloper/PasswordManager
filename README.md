@@ -141,6 +141,5 @@ Linux
 - [Руководство пользователя](docs/user-guide.md)
 - [Архитектура](docs/architecture.md)
 - [Руководство разработчика](docs/developer-guide.md)
-- [Презентация](docs/presentation.html)
 - [Презентация PowerPoint](docs/Vault-Презентация.pptx)
 - [История изменений](CHANGELOG.md)
